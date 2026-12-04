@@ -1,6 +1,41 @@
+import subprocess
+import sys
 import unittest
+from pathlib import Path
 
 from app import get_recommendation
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class AppStartupSafetyTests(unittest.TestCase):
+    def test_import_does_not_fetch_mutable_remote_patterns(self):
+        source = """
+import requests
+import socket
+attempts = []
+def deny(*_args, **_kwargs):
+    attempts.append(("requests.get", _args, _kwargs))
+    raise AssertionError("app import attempted network access")
+def deny_connect(_socket, address):
+    attempts.append(("socket.connect", address))
+    raise AssertionError("app import attempted network access")
+requests.get = deny
+socket.socket.connect = deny_connect
+import app
+assert app.SECRET_PATTERNS
+assert not attempts, f"app import attempted network access: {attempts!r}"
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", source],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            timeout=20,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 class CredentialRecommendationSafetyTests(unittest.TestCase):

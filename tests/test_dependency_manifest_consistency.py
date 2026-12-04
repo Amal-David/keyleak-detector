@@ -5,6 +5,8 @@ import re
 import tomllib
 import unittest
 
+import yaml
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PIN = re.compile(r"([A-Za-z0-9_.-]+)(?:\[([A-Za-z0-9_,.-]+)\])?==([^\s;]+)")
@@ -57,6 +59,23 @@ class DependencyManifestConsistencyTests(unittest.TestCase):
             locked_versions.setdefault(canonical_name(package["name"]), set()).add(package["version"])
         for name, (version, _) in pep621.items():
             self.assertEqual(locked_versions.get(name), {version}, f"Stale lock entry for {name}")
+
+    def test_yaml_merge_alias_fanout_is_deduplicated(self):
+        """Keep untrusted allowlist YAML from expanding duplicate merge aliases."""
+        source = """
+base: &base {k0: 0, k1: 1}
+level1: &level1 {<<: [*base, *base]}
+level2: &level2 {<<: [*level1, *level1]}
+root: {<<: [*level2, *level2]}
+"""
+        loader = yaml.SafeLoader(source)
+        try:
+            document = loader.get_single_node()
+            root = next(value for key, value in document.value if key.value == "root")
+            loader.flatten_mapping(root)
+            self.assertEqual([key.value for key, _ in root.value], ["k0", "k1"])
+        finally:
+            loader.dispose()
 
 
 if __name__ == "__main__":

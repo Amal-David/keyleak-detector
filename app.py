@@ -55,9 +55,6 @@ import jwt
 # Import our custom views
 from custom_views import load as load_custom_image_view
 
-# Import pattern manager for enhanced detection
-from pattern_importer import get_enhanced_patterns
-
 # Import attack vector scanner
 from attack_vector_scanner import run_attack_vector_scan
 from keyleak.reporting import build_report
@@ -183,20 +180,14 @@ CUSTOM_SECRET_PATTERNS = {
     'date_of_birth': r'\b(0[1-9]|1[0-2])[-/.](0[1-9]|[12][0-9]|3[01])[-/.](19|20)\d{2}\b',
 }
 
-# Enhance with imported patterns from GitLeaks
-try:
-    SECRET_PATTERNS = get_enhanced_patterns(
-        custom_patterns=CUSTOM_SECRET_PATTERNS,
-        use_cache=True,  # Cache patterns for 24 hours
-        include_secrets_db=False  # Use GitLeaks patterns only (160+ patterns)
-    )
-    loaded_pattern_count = len(SECRET_PATTERNS)
-    logger.info(f"Successfully loaded {loaded_pattern_count} detection patterns (custom + GitLeaks)")
-except Exception as e:
-    SECRET_PATTERNS = CUSTOM_SECRET_PATTERNS
-    custom_pattern_count = len(SECRET_PATTERNS)
-    logger.warning(f"Failed to import GitLeaks patterns, using custom patterns only: {e}")
-    logger.info(f"Using {custom_pattern_count} custom detection patterns")
+# The web application must be deterministic and local-first.  Earlier versions
+# downloaded mutable GitLeaks rules from a branch at import time and trusted a
+# working-directory cache.  That created an undeclared network path and a
+# supply-chain input before the operator had requested any scan.  Remote pattern
+# updates remain an explicit pattern_importer.py action; normal startup uses the
+# reviewed rules shipped in this revision.
+SECRET_PATTERNS = CUSTOM_SECRET_PATTERNS
+logger.info("Using %d bundled detection patterns", len(SECRET_PATTERNS))
 
 # Compiled regex patterns for better performance
 COMPILED_PATTERNS = {}

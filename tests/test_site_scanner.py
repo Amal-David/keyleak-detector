@@ -142,6 +142,11 @@ class DiscoverTests(unittest.TestCase):
 
 
 class FilterLinksTests(unittest.TestCase):
+    def test_registrable_domain_uses_only_the_bundled_suffix_snapshot(self):
+        self.assertEqual(ss._TLD_EXTRACT.suffix_list_urls, ())
+        self.assertFalse(ss._TLD_EXTRACT._cache.enabled)
+        self.assertEqual(ss.registrable_domain("www.example.co.uk"), "example.co.uk")
+
     def test_scope_dedup_and_normalize(self):
         seen = {"https://example.com"}
         links = [
