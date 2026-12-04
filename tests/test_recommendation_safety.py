@@ -13,11 +13,14 @@ class AppStartupSafetyTests(unittest.TestCase):
     def test_import_does_not_fetch_mutable_remote_patterns(self):
         source = """
 import requests
+attempts = []
 def deny(*_args, **_kwargs):
+    attempts.append((_args, _kwargs))
     raise AssertionError("app import attempted network access")
 requests.get = deny
 import app
 assert app.SECRET_PATTERNS
+assert not attempts, f"app import attempted network access: {attempts!r}"
 """
         result = subprocess.run(
             [sys.executable, "-c", source],
