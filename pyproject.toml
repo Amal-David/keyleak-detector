@@ -25,15 +25,15 @@ classifiers = [
 python = ">=3.12,<4.0"
 Flask = {version = "3.1.3", extras = ["async"]}
 requests = "2.34.2"
-certifi = "2026.10.23"
+certifi = "2026.11.20"
 beautifulsoup4 = "4.12.2"
-soupsieve = "4.1"
+soupsieve = "4.1.4"
 python-dotenv = "1.2.4"
 regex = "2023.10.3"
 playwright = "1.63.0"
 PyJWT = "2.15.1"
 tldextract = "5.1.2"
-PyYAML = "6.0.3"
+PyYAML = "6.0.4"
 PySocks = "1.7.1"
 
 [tool.poetry.group.dev.dependencies]
@@ -70,15 +70,15 @@ classifiers = [
 dependencies = [
     "Flask[async]==3.1.3",
     "requests==2.34.2",
-    "certifi==2026.10.23",
+    "certifi==2026.11.20",
     "beautifulsoup4==4.12.2",
-    "soupsieve==4.1",
+    "soupsieve==4.1.4",
     "python-dotenv==1.2.4",
     "regex==2023.10.3",
     "playwright==1.63.0",
     "PyJWT==2.15.1",
     "tldextract==5.1.2",
-    "PyYAML==6.0.3",
+    "PyYAML==6.0.4",
     "PySocks==1.7.1",
 ]
 

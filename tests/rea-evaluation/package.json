@@ -9,10 +9,13 @@
   "overrides": {
     "@modelcontextprotocol/client": "2.3.0",
     "@modelcontextprotocol/server": "2.3.0",
-    "glob": "14.0.2",
-    "minimatch": "11.0.1",
+    "cross-spawn": "7.1.0",
+    "glob": "14.0.6",
+    "isomorphic-git": "1.38.8",
+    "minimatch": "11.0.8",
     "readable-stream": "4.7.0",
     "smol-toml": "1.9.0",
+    "ws": "8.23.0",
     "zod": "4.6.7"
   }
 }

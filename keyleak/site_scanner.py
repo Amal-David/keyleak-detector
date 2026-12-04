@@ -74,6 +74,12 @@ MAX_PAGES_DEFAULT = 100
 
 ProgressFn = Optional[Callable[[Dict[str, Any]], None]]
 
+# Use tldextract's bundled Public Suffix List.  The module-level convenience
+# function refreshes from publicsuffix.org/raw.githubusercontent.com on first
+# use, which would disclose scan hostnames through an unexpected network path
+# and would violate KeyLeak's offline/local-first boundary.
+_TLD_EXTRACT = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=())
+
 
 @dataclass
 class CrawlResult:
@@ -98,7 +104,7 @@ def _emit(on_progress: ProgressFn, phase: str, message: str,
 def registrable_domain(host: str) -> str:
     """Return the registrable domain (handles multi-label TLDs like co.uk)."""
     host = (host or "").strip().lower().split(":")[0]
-    ext = tldextract.extract(host)
+    ext = _TLD_EXTRACT(host)
     if ext.domain and ext.suffix:
         return f"{ext.domain}.{ext.suffix}"
     return host
