@@ -19,7 +19,7 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from .models import Finding, ScanReport
+from .models import Finding, ScanReport, build_coverage
 from .reporting import build_report
 
 
@@ -34,14 +34,20 @@ def load_report(path: Path) -> ScanReport:
 
 
 def _sarif_to_report(sarif: Dict[str, Any], target: str = "") -> ScanReport:
-    findings: List[Dict[str, Any]] = []
+    """Read KeyLeak finding semantics and scope while retaining legacy SARIF fallbacks."""
+    reports = []
     runs = sarif.get("runs") or []
+    if not isinstance(runs, list):
+        raise ValueError("SARIF runs must be an array")
     if not runs:
-        return ScanReport(target=target, scan_mode="diff", findings=[])
-    rules_by_id: Dict[str, Dict[str, Any]] = {}
+        return ScanReport(target=target, scan_mode="diff", findings=[], scanner_version=None)
     for run in runs:
+        findings: List[Dict[str, Any]] = []
+        rules_by_id: Dict[str, Dict[str, Any]] = {}
         tool = run.get("tool") or {}
         driver = tool.get("driver") or {}
+        is_keyleak = driver.get("name") == "KeyLeak Detector"
+        metadata = dict(run.get("properties") or {}) if is_keyleak else {}
         for rule in driver.get("rules") or []:
             if rule.get("id"):
                 rules_by_id[rule["id"]] = rule
@@ -52,24 +58,66 @@ def _sarif_to_report(sarif: Dict[str, Any], target: str = "") -> ScanReport:
             phys = (location.get("physicalLocation") or {})
             artifact = (phys.get("artifactLocation") or {}).get("uri") or ""
             region = phys.get("region") or {}
+            properties = result.get("properties") or {}
+            details = properties if is_keyleak else {}
+            evidence = dict(details.get("evidence") or {})
+            evidence.setdefault("source", artifact)
+            evidence.setdefault("line", region.get("startLine"))
+            evidence.setdefault("redacted_value", "")
+            for sarif_key, evidence_key in (("byteOffset", "byte_offset"), ("byteLength", "byte_length")):
+                if sarif_key in region:
+                    evidence.setdefault(evidence_key, region[sarif_key])
+            if "extraction" in details:
+                evidence.setdefault("extraction", details["extraction"])
             findings.append({
                 "id": (result.get("partialFingerprints") or {}).get("findingId") or "",
                 "fingerprint": (result.get("partialFingerprints") or {}).get("findingFingerprint") or "",
                 "type": (rules_by_id.get(rule_id, {}).get("name")) or rule_id,
-                "severity": _sarif_level_to_severity(result.get("level")),
+                "severity": details.get("severity") or _sarif_level_to_severity(result.get("level")),
+                "confidence": details.get("confidence", 0.55),
                 "detector_id": rule_id,
-                "source": artifact,
+                "source": details.get("source") or evidence["source"] or artifact,
                 "risk_reason": (result.get("message") or {}).get("text") or "",
-                "remediation": ((rules_by_id.get(rule_id, {}).get("help") or {}).get("text")) or "",
-                "evidence": {
-                    "source": artifact,
-                    "line": region.get("startLine"),
-                    "redacted_value": "",
-                },
-                "validation_status": "lead",
-                "category": ((result.get("properties") or {}).get("category")) or "",
+                "remediation": details.get("remediation", ((rules_by_id.get(rule_id, {}).get("help") or {}).get("text")) or ""),
+                "evidence": evidence,
+                "validation_status": details.get("validation_status") or "lead",
+                "category": properties.get("category") or "",
+                "references": details.get("references") or [],
+                "remediation_v2": details.get("remediation_v2"),
             })
-    return ScanReport(target=target, scan_mode="diff", findings=[Finding.from_dict(f) for f in findings])
+        metadata.update(
+            target=metadata.get("target") or target,
+            scan_mode=metadata.get("scan_mode") or "diff",
+            findings=findings,
+        )
+        if "scanner_version" not in metadata:
+            metadata["scanner_version"] = driver.get("version") if is_keyleak else None
+        report = ScanReport.from_dict(metadata)
+        if any(invocation.get("executionSuccessful") is False for invocation in run.get("invocations") or []):
+            # Execution failure is independent of file-scope evidence. Retain
+            # original counts and reasons instead of replacing them with a run.
+            report.extra["sarif_execution_failed"] = True
+        reports.append(report)
+    if len(reports) == 1:
+        return reports[0]
+    statuses = [report.coverage_status for report in reports]
+    return ScanReport(
+        target=target,
+        scan_mode="diff",
+        findings=[finding for report in reports for finding in report.findings],
+        scanner_version=None,
+        extra={
+            "coverage": build_coverage(
+                "sarif-runs", len(reports), statuses.count("complete"),
+                skipped=statuses.count("unknown"), failed=statuses.count("incomplete"),
+                reasons=[] if all(status == "complete" for status in statuses) else ["One or more SARIF runs have incomplete or unknown coverage."],
+            ),
+            "sarif_run_metadata": [
+                {key: value for key, value in report.to_dict().items() if key not in {"findings", "summary", "verdict"}}
+                for report in reports
+            ],
+        },
+    )
 
 
 def _sarif_level_to_severity(level: Any) -> str:
@@ -93,13 +141,20 @@ def diff_reports(baseline: ScanReport, current: ScanReport) -> ScanReport:
         f for f in current.findings
         if not _identity_keys(f).intersection(baseline_ids)
     ]
-    return build_report(
+    report = build_report(
         current.target or baseline.target,
         new_findings,
         scan_mode="diff",
         profile=current.extra.get("profile") if isinstance(current.extra, dict) else "diff",
         packs=current.extra.get("packs") if isinstance(current.extra, dict) else None,
     )
+    for key in ("coverage", "audit_coverage", "inventory", "scan_manifest", "database_audits", "sarif_run_metadata", "sarif_execution_failed"):
+        if key in current.extra:
+            report.extra[key] = current.extra[key]
+    report.scanner_version = current.scanner_version
+    report.generated_at = current.generated_at
+    report.retest_command = current.retest_command
+    return report
 
 
 def _identity_keys(finding: Finding) -> Set[str]:

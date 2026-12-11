@@ -8,6 +8,14 @@ Pattern matches and correlations are not proof of exploitation. Inspect validati
 status and incomplete coverage before making a release decision.
 
 ## Skills
+
+- [KeyLeak](skills/keyleak/SKILL.md): Portable local scanning, artifact review,
+  report triage, and remediation verification for AI coding agents.
+- [Install the portable skill](docs/AGENT_SKILLS.md): Claude Code, Codex, and
+  Oh My Pi discovery paths and usage examples.
+
+Focused repository workflows:
+
 - [Audit planning](.codex/skills/keyleak-audit/SKILL.md): Discover checks and preview a defensive audit.
 - [Local review](.codex/skills/keyleak-local-review/SKILL.md): Secrets, Python serialization, archive evidence and repository hygiene.
 - [Agent assets](.codex/skills/keyleak-agent-assets/SKILL.md): Credential checks for skills, agent rules and MCP settings.
@@ -15,6 +23,7 @@ status and incomplete coverage before making a release decision.
 
 ## Documentation
 - [Setup and usage](README.md)
+- [Report format](docs/REPORT_FORMAT.md)
 - [Flow audit and ecosystem survey](docs/AGENT_INTEGRATION_AUDIT.md)
 
 Skills are distributed in the repository and require an approved CLI installation.

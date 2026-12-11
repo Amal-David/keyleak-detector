@@ -194,6 +194,7 @@ def apply_suppressions(
         generated_at=report.generated_at,
         retest_command=report.retest_command,
         extra=report.extra,
+        scanner_version=report.scanner_version,
     )
 
 

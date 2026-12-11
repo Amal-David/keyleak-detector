@@ -642,18 +642,47 @@ class AuditCliTests(unittest.TestCase):
 
 
 class AgentRunbookSmokeTests(unittest.TestCase):
-    def test_agent_runbook_routes_security_prompts_to_audit(self):
+    def test_agent_runbook_resolves_portable_local_review_guidance(self):
+        import re
+        import shlex
+
+        import yaml
+
+        from keyleak.cli import build_parser
+
         skill_path = Path(".claude/skills/keyleak-verify/SKILL.md")
         self.assertTrue(skill_path.exists())
         text = skill_path.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("---\n"))
+        metadata = yaml.safe_load(text.split("---", 2)[1])
+        self.assertEqual(metadata["name"], skill_path.parent.name)
+        self.assertTrue(metadata["description"])
 
-        for phrase in ("security audit", "vulnerability detection", "pentest", "bug bounty", "is this exploitable"):
-            self.assertIn(phrase, text)
-        self.assertIn("keyleak audit", text)
-        self.assertIn("request only the missing input", text)
-        self.assertIn("--attest-network-scope", text)
-        self.assertIn("BLOCK SHIP", text)
-        self.assertIn("SAFE TO SHIP", text)
+        references = re.findall(r"`([^`]+\.md)`", text)
+        self.assertIn("skills/keyleak/SKILL.md", references)
+        for reference in references:
+            self.assertTrue(Path(reference).is_file(), reference)
+
+        portable_path = Path("skills/keyleak/SKILL.md")
+        portable = portable_path.read_text(encoding="utf-8")
+        guides = re.findall(r"\]\((references/[^)]+)\)", portable)
+        self.assertTrue(guides)
+        guidance = "\n".join(
+            (portable_path.parent / reference).read_text(encoding="utf-8")
+            for reference in guides
+        )
+        for field in ("validation_status", "coverage_status", "fingerprint"):
+            self.assertIn(field, guidance)
+        self.assertIn("redacted", portable)
+
+        commands = re.findall(r"`(keyleak [^`]+)`", portable)
+        self.assertTrue(commands)
+        for command in commands:
+            with self.subTest(command=command):
+                args = build_parser().parse_args(shlex.split(command)[1:])
+                self.assertIn(args.command, {"capabilities", "local", "archive"})
+                if args.command != "capabilities":
+                    self.assertTrue(args.offline)
 
     def test_audit_artifact_docs_state_absolute_paths_and_erasure(self):
         workflows = Path("docs/SCANNER_WORKFLOWS.md").read_text(encoding="utf-8")
