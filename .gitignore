@@ -53,6 +53,8 @@ tmp/
 !skills/keyleak/SKILL.md
 !docs/AGENT_SKILLS.md
 !docs/REPORT_FORMAT.md
+!docs/integrations/*.md
+!docs/releases/*.md
 !docs/BINARY_ARTIFACT_SCANNING.md
 !docs/BROWSER_APP.md
 !docs/CHROME_EXTENSION.md

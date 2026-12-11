@@ -205,9 +205,19 @@ GitHub Actions** once to enable publication. Relative assets and workers support
 the project URL `https://amal-david.github.io/keyleak-detector/` and custom-domain
 roots; the existing `php-check/` utility remains in the published site.
 
-Publication is currently blocked: the workflow's **Publish to GitHub Pages** job fails on pushes to `main`
-while the repository's Pages source is still the `gh-pages` branch, which serves the
-`keyleakdetector.com` marketing site. Until the source is switched, build and serve the app locally.
+Publication remains blocked as of December 11, 2026. The
+[post-merge workflow run](https://github.com/Amal-David/keyleak-detector/actions/runs/48773960579)
+passed the browser build and tests, but GitHub rejected deployment because branch
+`main` is not allowed to deploy to the `github-pages` environment under its
+protection rules. This requires a repository deployment-policy decision, not a
+browser-code fix.
+
+The previously documented `gh-pages` publishing source serves the
+`keyleakdetector.com` marketing site. Review the current Pages source and
+environment policy before changing either: switching to the Actions artifact
+replaces the published site, while preserving only the additional content listed
+by the browser build (currently `php-check/`). Until that deployment decision is
+made, build and serve the app locally.
 
 Optional URL scanning reads one CORS-enabled HTTPS resource. Optional DNS
 discovery sends a bounded set of candidate names to Google Public DNS. These

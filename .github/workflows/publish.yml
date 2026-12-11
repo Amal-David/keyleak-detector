@@ -9,8 +9,8 @@
 # To cut a release: bump the version in pyproject.toml + keyleak/__init__.py,
 # update CHANGELOG.md, then publish a GitHub Release tagged `vX.Y.Z`. This
 # workflow builds, verifies the package version equals the tag, and uploads.
-# Extension ZIPs use extension/manifest.json's independent version. The ZIP,
-# wheel, sdist and SHA256SUMS are attached to the same published GitHub Release.
+# Extension ZIPs use extension/manifest.json's independent version. The extension
+# and agent-skill ZIPs, wheel, sdist and SHA256SUMS are attached to the release.
 # Chrome Web Store submission remains a separate publisher-account operation.
 #
 # Supply-chain hygiene (per CLAUDE.md): every `uses:` is SHA-pinned; this is a
@@ -42,7 +42,7 @@ jobs:
           node-version: "22.22.3"
       - name: Check extension runtime and packaging
         run: |
-          python -m unittest tests.test_extension_packaging -v
+          python -m unittest tests.test_extension_packaging tests.test_agent_skill_install -v
           node --test extension/tests/*.test.js
       - name: Build sdist + wheel
         run: |
@@ -59,8 +59,8 @@ jobs:
           if [ "$PKG_VER" != "$TAG_VER" ]; then
             echo "::error::pyproject version ($PKG_VER) != release tag ($TAG_VER)"; exit 1
           fi
-      - name: Build extension ZIP and release checksums
-        run: python scripts/build_extension.py --include-python-distributions
+      - name: Build extension and agent skill ZIPs with release checksums
+        run: python scripts/build_extension.py --include-python-distributions --include-agent-skill
       - name: Store release distributions
         uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd19549f0f0fb45cf08 # v4.6.0
         with:
@@ -75,6 +75,7 @@ jobs:
           name: github-release-assets
           path: |
             dist/keyleak-detector-extension-v*.zip
+            dist/keyleak-agent-skill-v*.zip
             dist/keyleak_detector-*.whl
             dist/keyleak_detector-*.tar.gz
             dist/SHA256SUMS
@@ -121,10 +122,13 @@ jobs:
           wheels=(keyleak_detector-*.whl)
           sdists=(keyleak_detector-*.tar.gz)
           extensions=(keyleak-detector-extension-v*.zip)
+          skills=(keyleak-agent-skill-v*.zip)
           test "${#wheels[@]}" -eq 1
           test "${#sdists[@]}" -eq 1
           test "${#extensions[@]}" -eq 1
-          assets=("${extensions[0]}" "${wheels[0]}" "${sdists[0]}")
+          test "${#skills[@]}" -eq 1
+          test "${skills[0]}" = "keyleak-agent-skill-${RELEASE_TAG}.zip"
+          assets=("${extensions[0]}" "${skills[0]}" "${wheels[0]}" "${sdists[0]}")
           for file in "${assets[@]}" SHA256SUMS; do
             [[ "$file" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]]
             test -f "$file" && test ! -L "$file"

@@ -8,17 +8,52 @@ and keeps evidence redacted. It does not need an MCP server or a hosted service.
 The skill is distributed in this repository. Installing the Python package alone
 does not install the skill in an agent host.
 
-## Install the scanner and the skill
+## Install the scanner
 
 Install KeyLeak using your normal approved Python environment (Python 3.12+):
 
 ```bash
-python -m pip install keyleak-detector
+python -m pip install 'keyleak-detector==0.9.0'
 keyleak capabilities --json
 ```
 
-Review the skill from a trusted KeyLeak checkout. From that checkout, copy it to
-the project where you want to use it:
+## Install with the Skills CLI (Claude Code or Codex)
+
+The [Skills CLI](https://github.com/vercel-labs/skills) supports the portable
+`keyleak` package directly. With Node.js 22.20+ installed, run the command for
+your host from the project that should receive the skill:
+
+```bash
+npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.0 --skill keyleak --agent claude-code --copy
+npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.0 --skill keyleak --agent codex --copy
+```
+
+These commands pin both the installer version and the KeyLeak release. Select
+`--skill keyleak` to avoid installing the repository's older focused skills.
+Review the installation prompt and keep the generated `skills-lock.json` when
+sharing the project. The CLI installs instructions only; install the scanner
+separately as shown above. Use the copy helper below for OMP.
+
+## Install from the release ZIP (all three hosts)
+
+Download `keyleak-agent-skill-v0.9.0.zip` and `SHA256SUMS` from the
+[v0.9.0 release](https://github.com/Amal-David/keyleak-detector/releases/tag/v0.9.0).
+Check the archive's digest against its matching filename entry in `SHA256SUMS`:
+
+```bash
+sha256sum keyleak-agent-skill-v0.9.0.zip
+```
+
+On macOS, use `shasum -a 256 keyleak-agent-skill-v0.9.0.zip` instead. After the
+digest matches, extract the archive and review the included skill:
+
+```bash
+unzip keyleak-agent-skill-v0.9.0.zip
+cd keyleak-agent-skill-v0.9.0
+```
+
+From the extracted directory, copy the skill to the existing project where you
+want to use it:
 
 ```bash
 python scripts/install_agent_skill.py --agent claude --project /path/to/your-project
@@ -37,6 +72,17 @@ requests, installs no scanner dependencies, and changes no host settings. An
 identical installation is left alone; a different existing skill or a symlink
 destination is rejected. To update, review the new version and move the previous
 skill folder to a backup outside the host's discovery directory before installing.
+
+The same helper works from a trusted checkout of the release:
+
+```bash
+git clone --branch v0.9.0 --depth 1 https://github.com/Amal-David/keyleak-detector.git
+cd keyleak-detector
+python scripts/install_agent_skill.py --agent codex --project /path/to/your-project
+```
+
+Choose one installation method per project and host. The copy helper preserves
+existing installations; the Skills CLI manages its own updates and lock file.
 
 You can also copy `skills/keyleak/` manually to the appropriate destination:
 
@@ -87,6 +133,7 @@ for use outside this checkout.
 ## Host documentation
 
 - [Agent Skills specification](https://agentskills.io/specification)
+- [Skills CLI installation and release pinning](https://github.com/vercel-labs/skills/blob/main/docs/commands.md)
 - [Claude Code skills](https://code.claude.com/docs/en/skills)
 - [Codex skills](https://learn.chatgpt.com/docs/build-skills)
 - [Oh My Pi skills](https://github.com/can1357/oh-my-pi/blob/main/docs/skills.md)

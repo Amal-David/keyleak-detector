@@ -5,12 +5,14 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
+import sys
 import tempfile
 import tomllib
 import unittest
 import zipfile
 
-from scripts.build_extension import EXTENSION_FILES, build_extension
+from scripts.build_extension import AGENT_SKILL_FILES, EXTENSION_FILES, build_extension
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -165,6 +167,75 @@ class ExtensionPackagingTests(unittest.TestCase):
         missing.symlink_to(self.root / "pyproject.toml")
         with self.assertRaisesRegex(ValueError, "symlink"):
             self.build(include_python=True)
+
+    def add_agent_skill(self):
+        for name in AGENT_SKILL_FILES:
+            target = self.root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(ROOT / name, target)
+
+    def test_agent_skill_archive_is_allowlisted_reproducible_and_installable(self):
+        self.add_agent_skill()
+        expected_assets = set(self.python_artifacts())
+        private = self.root / "skills/keyleak/private-notes.txt"
+        private.write_text("PRIVATE_SYNTHETIC_CANARY")
+        version = tomllib.loads((self.root / "pyproject.toml").read_text())["project"]["version"]
+        package = f"keyleak-agent-skill-v{version}"
+        result = self.build(include_python=True, include_agent_skill=True)
+        expected_assets.update((result["archive"], f"{package}.zip"))
+        self.assertEqual(set(result["assets"]), expected_assets)
+        path = self.output / f"{package}.zip"
+        original = path.read_bytes()
+        self.assertNotIn(b"PRIVATE_SYNTHETIC_CANARY", original)
+        for name in AGENT_SKILL_FILES:
+            os.utime(self.root / name, (1780000000, 1780000000))
+            (self.root / name).chmod(0o755)
+        self.build(include_python=True, include_agent_skill=True)
+        self.assertEqual(path.read_bytes(), original)
+        extracted = Path(self.temporary.name) / "extracted"
+        with zipfile.ZipFile(path) as archive:
+            self.assertEqual(archive.namelist(), sorted(f"{package}/{name}" for name in AGENT_SKILL_FILES))
+            archive.extractall(extracted)
+        project = Path(self.temporary.name) / "project"
+        project.mkdir()
+        for agent, relative in (("claude", ".claude/skills/keyleak"),
+                                ("codex", ".agents/skills/keyleak"),
+                                ("omp", ".omp/skills/keyleak")):
+            command = [sys.executable, str(extracted / package / "scripts/install_agent_skill.py"),
+                       "--agent", agent, "--project", str(project)]
+            installed = subprocess.run(command, cwd=project, text=True, capture_output=True, timeout=10)
+            self.assertEqual(installed.returncode, 0, installed.stderr)
+            for name in AGENT_SKILL_FILES:
+                if name.startswith("skills/keyleak/"):
+                    self.assertEqual((project / relative / name.removeprefix("skills/keyleak/")).read_bytes(),
+                                     (self.root / name).read_bytes())
+            repeated = subprocess.run(command, cwd=project, text=True, capture_output=True, timeout=10)
+            self.assertEqual(repeated.returncode, 0, repeated.stderr)
+            self.assertIn("Already installed", repeated.stdout)
+        for line in (self.output / "SHA256SUMS").read_text().splitlines():
+            digest, name = line.split()
+            self.assertEqual(digest, hashlib.sha256((self.output / name).read_bytes()).hexdigest())
+
+    def test_agent_skill_rejects_missing_or_linked_reference_before_writing(self):
+        self.add_agent_skill()
+        reference = self.root / "skills/keyleak/references/report-triage.md"
+        reference.unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            self.build(include_agent_skill=True)
+        self.assertFalse(self.output.exists())
+        reference.symlink_to(self.root / "LICENSE")
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            self.build(include_agent_skill=True)
+        self.assertFalse(self.output.exists())
+
+    def test_agent_skill_rejects_mismatched_package_versions(self):
+        self.add_agent_skill()
+        project = self.root / "pyproject.toml"
+        version = tomllib.loads(project.read_text())["project"]["version"]
+        project.write_text(project.read_text().replace(f'version = "{version}"', 'version = "0.0.0"', 1))
+        with self.assertRaisesRegex(ValueError, "must match"):
+            self.build(include_agent_skill=True)
+        self.assertFalse(self.output.exists())
 
 
 if __name__ == "__main__":
