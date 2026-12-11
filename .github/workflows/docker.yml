@@ -1,0 +1,31 @@
+# Build and exercise the actual container without registry credentials.
+name: Docker image
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and smoke-test container
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Build digest-pinned image
+        run: docker build --pull --progress=plain --tag keyleak-detector:ci .
+      - name: Verify non-root runtime and installed dependencies
+        run: |
+          test "$(docker run --rm --network none --entrypoint id keyleak-detector:ci -u)" = "10001"
+          docker run --rm --network none --entrypoint python keyleak-detector:ci -m pip check
+          docker run --rm --network none --entrypoint python keyleak-detector:ci -m keyleak.cli --help
+      - name: Exercise browser app in the isolated container
+        run: >-
+          docker run --rm --network none --entrypoint python
+          keyleak-detector:ci -m unittest tests.test_browser_app -v
