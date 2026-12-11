@@ -214,10 +214,25 @@ def _remediation_details(item: Dict[str, Any]) -> Dict[str, Any]:
 
 def _coverage_lines(payload: Dict[str, Any]) -> List[str]:
     """Describe completed work, exclusions, and limits without treating an empty scope as proof."""
-    database_lines = [
-        f"Database audit ({audit['provider']}): {audit['status']} — {audit.get('message') or audit.get('scope') or ''}"
-        for audit in payload.get("database_audits") or []
-    ]
+    database_lines = []
+    audits = payload.get("database_audits", [])
+    if not isinstance(audits, list):
+        database_lines.append("Database audit coverage: malformed metadata; expected a list of audit records.")
+    else:
+        for index, audit in enumerate(audits, start=1):
+            if not isinstance(audit, dict):
+                database_lines.append(f"Database audit #{index}: malformed metadata; expected an audit record.")
+                continue
+            provider = audit.get("provider")
+            if not isinstance(provider, str) or not provider.strip():
+                provider = "unknown provider"
+            status = audit.get("status")
+            if not isinstance(status, str) or not status.strip():
+                status = "unknown status"
+            detail = audit.get("message") or audit.get("scope") or ""
+            if not isinstance(detail, str):
+                detail = "details unavailable (malformed metadata)"
+            database_lines.append(f"Database audit ({provider}): {status} — {detail}")
     coverage = payload.get("coverage")
     if not isinstance(coverage, dict):
         return database_lines

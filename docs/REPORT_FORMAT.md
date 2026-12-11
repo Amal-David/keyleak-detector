@@ -31,6 +31,11 @@ unsupported or malformed `schema_version` raises `ValueError`, including `true`,
 New optional fields can be added without a version change; readers should retain
 unknown enrichment fields they do not interpret.
 
+When present, `packs` must be an array of strings or `null`. Missing and `null`
+values retain the legacy behavior. Importers preserve valid lists, including
+custom pack names, without coercing or filtering their entries. Unrelated
+enrichment fields remain available in imported metadata.
+
 Older reports may omit `scanner_version`. The reader uses a recorded
 `scan_manifest.scanner_version` when present, otherwise `null`. It does not attach
 the importer's installed scanner version to old findings. Newly constructed
@@ -79,6 +84,10 @@ The existing `coverage` object retains its schema version, scope, attempted,
 completed, skipped and failed counts, status, message, and reasons. Audit reports
 can also include `audit_coverage`; provider review prerequisites are retained in
 `database_audits`.
+
+Text, Markdown, and HTML summaries show explicit placeholders for malformed
+database-audit containers, entries, or labels. Rendering leaves the recorded
+metadata and coverage decision unchanged.
 
 `coverage_status` is recomputed from those underlying records. An imported string
 claiming `"coverage_status": "complete"` cannot replace them.
@@ -166,7 +175,8 @@ The built-in JSON/SARIF reader used by `keyleak diff` preserves these KeyLeak
 properties and accepts older SARIF with conservative fallbacks. Unsupported or
 malformed inputs return CLI exit `1` with a bounded error message that does not
 echo report content or a traceback. This includes numeric conversion overflow and
-non-object structured remediation. A standard failed
+non-object structured remediation, as well as invalid pack containers or entries.
+A standard failed
 invocation remains incomplete even when custom properties are absent. A mixed
 multi-run import retains all findings and per-run metadata, summarizes coverage
 in units of runs, and leaves its single producer version unknown.

@@ -455,6 +455,9 @@ class ScanReport:
             raise ValueError("Report scanner_version must be a nonempty string or null")
         if "sarif_execution_failed" in payload and type(payload["sarif_execution_failed"]) is not bool:
             raise ValueError("Report sarif_execution_failed must be a boolean")
+        packs = payload.get("packs")
+        if packs is not None and (not isinstance(packs, list) or any(not isinstance(pack, str) for pack in packs)):
+            raise ValueError("Report packs must be an array of strings or null")
         known_keys = {
             "schema_version",
             "scanner_version",

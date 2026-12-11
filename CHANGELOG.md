@@ -20,8 +20,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   redacted evidence. Report imports and diffs retain coverage limitations rather
   than presenting a partial assessment as complete.
 - SARIF re-exports retain per-run provenance and original file coverage when an
-  invocation fails. Invalid numeric and structured remediation inputs return a
-  bounded import error.
+  invocation fails. Invalid numeric, structured remediation, and pack metadata
+  inputs return a bounded import error.
+- Text, Markdown, and HTML coverage summaries handle malformed database-audit
+  metadata without failing.
 
 ## [0.8.1] — 2026-11-20
 
