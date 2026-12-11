@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/Amal-David/keyleak-detector/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Amal-David/keyleak-detector?style=flat&logo=github)](https://github.com/Amal-David/keyleak-detector)
 
-Static scanners read your source. KeyLeak watches the running app (traffic, JS bundles, headers) and tests whether your backend is readable with the public key. You get a verdict, redacted evidence, fix steps, and a re-test command. Reports stay on your machine. Website: [keyleakdetector.com](https://keyleakdetector.com)
+KeyLeak reviews credential exposure in local artifacts and running apps (traffic, JS bundles, headers), with optional authorized backend access checks. You get redacted evidence, scan coverage, fix steps, and a re-test command. Coding agents can use the portable skill for offline artifact review and remediation checks. Reports stay on your machine. Website: [keyleakdetector.com](https://keyleakdetector.com)
 
 ![KeyLeak scan ending in BLOCK SHIP](https://raw.githubusercontent.com/Amal-David/keyleak-detector/main/docs/assets/keyleak-demo.gif)
 
@@ -54,11 +54,11 @@ Add `--markdown`, `--html`, `--json`, or `--sarif` for the full report. Each fin
 
 The command exits `2` when findings reach `--fail-on` or coverage is incomplete.
 
-## Why not just gitleaks or trufflehog
+## Use it alongside other security tools
 
-- The secrets that hurt are the ones users receive: injected at build time, served in bundles, or exposed by a backend with RLS off.
-- Source scanners read the repository, so they miss what only exists in the built or running app.
-- Use KeyLeak next to your source scanner, not instead of it.
+- Include built artifacts and runtime evidence in your review, alongside source and history scans.
+- Keep severity, validation state, redacted evidence, and scan coverage available to the person fixing an issue.
+- Use JSON or SARIF for report exchange. Start with the [offline integration examples](docs/integrations/README.md) to check how another tool preserves those facts.
 
 ## What it detects
 
@@ -77,7 +77,7 @@ The command exits `2` when findings reach `--fail-on` or coverage is incomplete.
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Amal-David/keyleak-detector@v0.8.1
+- uses: Amal-David/keyleak-detector@v0.9.0
   with:
     mode: local
     fail-on: high
@@ -101,7 +101,7 @@ python scripts/install_agent_skill.py --agent claude --project /path/to/your-pro
 Choose `--agent codex` or `--agent omp` for those hosts. The installer copies
 instructions only; install the KeyLeak CLI separately. See the [agent skill
 guide](docs/AGENT_SKILLS.md) for user-wide installation, invocation commands,
-example requests, and host documentation.
+example requests, the versioned skill download, and host documentation.
 
 ## More
 

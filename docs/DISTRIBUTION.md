@@ -10,7 +10,7 @@ an assertion of eligibility for a third-party program.
 | --- | --- | --- |
 | Static browser app | Successful `Browser app and Pages` workflow on a push to `main`, or a manual run on `main` | The repository's GitHub Pages site. |
 | Python package | Publish a GitHub Release with a matching `vX.Y.Z` package version | PyPI through the existing `publish.yml` Trusted Publisher. |
-| Python and extension downloads | The same published GitHub Release | Wheel, source distribution, extension ZIP and SHA-256 checksums attached as release assets. |
+| Python, extension, and agent-skill downloads | The same published GitHub Release | Wheel, source distribution, extension ZIP, agent-skill ZIP, and SHA-256 checksums attached as release assets. |
 | Chrome Web Store listing | Separate publisher submission and store review | The existing store listing; GitHub/PyPI publication does not submit it. |
 
 The PyPI publisher has already successfully uploaded version **0.7.0** through
@@ -37,7 +37,8 @@ one-time Pages setting, project paths, offline behavior and privacy boundaries.
    Python and extension versions are independent.
 4. Publish a GitHub Release with tag `vX.Y.Z` pointing at that exact tested
    commit. The workflow checks that the tag matches the Python package version,
-   builds the distributions and extension ZIP, and runs the packaging checks.
+   builds the distributions, extension ZIP, and portable agent-skill ZIP, and
+   runs the packaging checks.
 5. Verify both the **Publish to PyPI** job and the GitHub release-asset upload
    job. Download assets from the release and verify their SHA-256 checksums.
 
@@ -46,6 +47,27 @@ out or executing repository code. The PyPI job has OIDC permission; the
 separate release-asset job has repository contents-write permission. Build
 jobs have read-only repository access. Artifact upload does not replace existing
 release files silently.
+
+### Portable agent skill
+
+The release includes `keyleak-agent-skill-vX.Y.Z.zip`, containing the skill,
+supporting references, copy installer, installation/report guides, two synthetic
+report fixtures linked by the guide, and license.
+Its top-level directory is `keyleak-agent-skill-vX.Y.Z/`; the installer works
+from the extracted bundle without a Git checkout. It installs instructions
+only. Install the matching Python scanner separately.
+
+The bundle uses an explicit file allowlist, fixed ZIP timestamps and modes,
+and the Python package version. Packaging rejects symlink inputs, and its hash
+is included in the same `SHA256SUMS` as the wheel, source distribution, and
+extension. See [the agent skill guide](AGENT_SKILLS.md) for version-pinned Skills
+CLI and ZIP installation.
+
+To build all release downloads after `poetry build`:
+
+```sh
+python scripts/build_extension.py --include-python-distributions --include-agent-skill
+```
 
 ### Chrome Web Store is a separate publication
 
@@ -107,7 +129,7 @@ Before this change, the CLI and `scan_site()` could try to install missing
 explicitly opt in. Setting `KEYLEAK_NO_AUTO_INSTALL=0` alone does not opt in.
 Unknown nonempty opt-out values now fail closed instead of being ignored.
 
-The project is version 0.8.1 / beta. Do not
+The project is version 0.9.0 / beta. Do not
 republish an existing version. A maintainer must select a new release version
 and tag only after reviewing and validating the changes.
 
@@ -163,8 +185,8 @@ program application, or download-count inflation is performed by this change.
 
 ## Current versions
 
-The Python package version in this repository is **0.8.1**. It reaches PyPI when the
-`v0.8.1` GitHub Release is published; until then PyPI serves the previous release. The extension Web Store
+The Python package version in this repository is **0.9.0**. It reaches PyPI when the
+`v0.9.0` GitHub Release is published and its publishing job succeeds. The extension Web Store
 listing and downloadable ZIP can have different versions because store updates
 require a separate submission.
 
@@ -173,7 +195,7 @@ currently blocked: the Pages publish job fails on pushes to `main` (see the
 [browser app guide](BROWSER_APP.md#overview-and-limits)), so the published site does not
 reflect current builds. Publishing a versioned
 GitHub Release triggers PyPI publication and attaches the Python distributions,
-extension ZIP and checksums to that release. See [release channels and setup](#deployment-and-release-channels).
+extension ZIP, agent-skill ZIP, and checksums to that release. See [release channels and setup](#deployment-and-release-channels).
 
 This document tracks packaging checks and
 remaining work; it does not imply official distribution or program acceptance.

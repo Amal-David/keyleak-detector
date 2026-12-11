@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Chrome extension ZIP and release SHA256SUMS without dependencies.
+"""Build allowlisted release ZIPs and SHA256SUMS without dependencies.
 
 Runtime files are explicitly listed: tests, local reports, package-manager files
 and new files are never published accidentally. Adding a runtime asset requires
@@ -24,6 +24,17 @@ import zipfile
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+AGENT_SKILL_FILES = (
+    "LICENSE",
+    "docs/AGENT_SKILLS.md",
+    "docs/REPORT_FORMAT.md",
+    "fixtures/reports/legacy.json",
+    "fixtures/reports/v1-incomplete.json",
+    "scripts/install_agent_skill.py",
+    "skills/keyleak/SKILL.md",
+    "skills/keyleak/agents/openai.yaml",
+    "skills/keyleak/references/report-triage.md",
+)
 EXTENSION_FILES = (
     "PRIVACY_POLICY.md",
     "content-script.js",
@@ -172,12 +183,19 @@ def validate_references(files: dict[str, bytes]) -> None:
             require_asset(match[5], name, files, at_root=True)
 
 
-def python_distributions(root: Path, output: Path) -> dict[str, bytes]:
-    """Accept the one expected wheel and sdist, never arbitrary dist files."""
+def project_version(root: Path) -> str:
     project = tomllib.loads(read_regular(root, "pyproject.toml").decode("utf-8"))
     version = project["project"]["version"]
     if not isinstance(version, str) or not re.fullmatch(r"[0-9][A-Za-z0-9.!+_-]*", version):
         raise ValueError("Invalid Python distribution version")
+    if project.get("tool", {}).get("poetry", {}).get("version") != version:
+        raise ValueError("Python package version declarations must match")
+    return version
+
+
+def python_distributions(root: Path, output: Path) -> dict[str, bytes]:
+    """Accept the one expected wheel and sdist, never arbitrary dist files."""
+    version = project_version(root)
     expected = {f"keyleak_detector-{version}-py3-none-any.whl", f"keyleak_detector-{version}.tar.gz"}
     actual = {path.name for pattern in ("*.whl", "*.tar.gz") for path in output.glob(pattern)}
     if actual != expected:
@@ -185,7 +203,21 @@ def python_distributions(root: Path, output: Path) -> dict[str, bytes]:
     return {name: read_regular(output, name) for name in sorted(expected)}
 
 
-def build_extension(repo_root: Path, output: Path, *, include_python: bool = False) -> dict:
+def deterministic_zip(files: dict[str, bytes]) -> bytes:
+    archive_buffer = io.BytesIO()
+    # Stored entries avoid zlib-version differences. These small archives remain
+    # deterministic across OSes, file modes and checkout timestamps.
+    with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_STORED) as archive:
+        for name, content in sorted(files.items()):
+            entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = (stat.S_IFREG | 0o644) << 16
+            archive.writestr(entry, content)
+    return archive_buffer.getvalue()
+
+
+def build_extension(repo_root: Path, output: Path, *, include_python: bool = False,
+                    include_agent_skill: bool = False) -> dict:
     root = repo_root.resolve()
     # Guard parents before resolve(), which would otherwise conceal a symlink.
     output = output.absolute()
@@ -199,24 +231,22 @@ def build_extension(repo_root: Path, output: Path, *, include_python: bool = Fal
     validate_references(files)
     assets = python_distributions(root, output) if include_python else {}
     archive_name = f"keyleak-detector-extension-v{manifest['version']}.zip"
-    archive_buffer = io.BytesIO()
-    # Stored entries avoid zlib-version differences. The small archive remains
-    # deterministic across OSes, file modes and checkout timestamps.
-    with zipfile.ZipFile(archive_buffer, "w", compression=zipfile.ZIP_STORED) as archive:
-        for name, content in sorted(files.items()):
-            entry = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-            entry.create_system = 3
-            entry.external_attr = (stat.S_IFREG | 0o644) << 16
-            archive.writestr(entry, content)
-    assets[archive_name] = archive_buffer.getvalue()
+    generated = {archive_name: deterministic_zip(files)}
+    if include_agent_skill:
+        package_name = f"keyleak-agent-skill-v{project_version(root)}"
+        skill_files = {f"{package_name}/{name}": read_regular(root, name)
+                       for name in AGENT_SKILL_FILES}
+        generated[f"{package_name}.zip"] = deterministic_zip(skill_files)
+    assets.update(generated)
     checksums = "".join(f"{hashlib.sha256(content).hexdigest()}  {name}\n" for name, content in sorted(assets.items()))
     output.mkdir(parents=True, exist_ok=True)
-    for name, content in ((archive_name, assets[archive_name]), ("SHA256SUMS", checksums.encode("ascii"))):
+    outputs = {**generated, "SHA256SUMS": checksums.encode("ascii")}
+    for name in outputs:
         destination = output / name
         if destination.is_symlink() or (destination.exists() and not destination.is_file()):
             raise ValueError(f"Refusing to replace a non-regular output: {name}")
     with tempfile.TemporaryDirectory(prefix=".keyleak-extension-", dir=output) as temporary:
-        for name, content in ((archive_name, assets[archive_name]), ("SHA256SUMS", checksums.encode("ascii"))):
+        for name, content in outputs.items():
             staged = Path(temporary) / name
             staged.write_bytes(content)
             staged.replace(output / name)
@@ -227,12 +257,15 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=REPO_ROOT / "dist", help="Output directory (default: dist/)")
     parser.add_argument("--include-python-distributions", action="store_true", help="Also checksum the current wheel and sdist already in the output directory")
+    parser.add_argument("--include-agent-skill", action="store_true", help="Also build the versioned portable agent skill with its installer and documentation")
     args = parser.parse_args()
     try:
-        result = build_extension(REPO_ROOT, args.output, include_python=args.include_python_distributions)
+        result = build_extension(REPO_ROOT, args.output,
+                                 include_python=args.include_python_distributions,
+                                 include_agent_skill=args.include_agent_skill)
     except (OSError, ValueError, KeyError, TypeError) as error:
-        parser.exit(1, f"Extension build failed: {error}\n")
-    print(f"Built {result['archive']} and SHA256SUMS in {args.output.resolve()}")
+        parser.exit(1, f"Release asset build failed: {error}\n")
+    print(f"Prepared {', '.join(result['assets'])} and SHA256SUMS in {args.output.resolve()}")
 
 
 if __name__ == "__main__":

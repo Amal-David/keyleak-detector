@@ -4,7 +4,11 @@ All notable changes to KeyLeak Detector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project aims to follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [0.9.0] — 2026-12-11
+
+An integration and agent-use release: review local credential exposure with a
+portable skill and exchange reports without losing evidence or coverage context.
+The Chrome extension remains at its independent version, 1.3.2.
 
 ### Added
 
@@ -13,6 +17,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   Claude Code, Codex, and Oh My Pi.
 - Versioned native report metadata describing the producing scanner, coverage,
   and the availability of stable finding fingerprints.
+- A versioned, allowlisted agent-skill ZIP with its copy installer, documentation,
+  and release checksums, plus pinned Skills CLI installation instructions.
+- Reproducible synthetic offline evidence examples and contribution plans for
+  DefectDojo report imports and ARTEX evidence review.
 
 ### Fixed
 
@@ -24,6 +32,22 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   inputs return a bounded import error.
 - Text, Markdown, and HTML coverage summaries handle malformed database-audit
   metadata without failing.
+
+### Distribution
+
+- Document the existing GitHub Pages environment restriction separately from the
+  successful browser build. This release does not change website deployment
+  policies or replace the current site.
+
+### Security maintenance
+
+- Include the December 4 and December 11 dependency and offline-startup
+  maintenance already merged on `main`, including the audited dependency pins.
+- Pin the Docker base image by digest, run the container as a dedicated
+  non-root user, and test its offline CLI and Chromium behavior in CI.
+- Remove redundant unpinned tool upgrades from the composite GitHub Action.
+  See the [December 11 audit](docs/audit/maintenance/2026-12-11.md) for scope and
+  verification limits.
 
 ## [0.8.1] — 2026-11-20
 

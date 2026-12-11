@@ -31,7 +31,8 @@ class ReleaseAssetTests(unittest.TestCase):
         stub = self.bin / "gh"
         stub.write_text(f"#!{sys.executable}\nimport json, os, pathlib, sys\npathlib.Path(os.environ['UPLOAD_LOG']).write_text(json.dumps(sys.argv[1:]))\n")
         stub.chmod(0o755)
-        self.names = ["keyleak-detector-extension-v1.3.0.zip", "keyleak_detector-0.7.0-py3-none-any.whl", "keyleak_detector-0.7.0.tar.gz"]
+        self.names = ["keyleak-detector-extension-v1.3.0.zip", "keyleak-agent-skill-v0.7.0.zip",
+                      "keyleak_detector-0.7.0-py3-none-any.whl", "keyleak_detector-0.7.0.tar.gz"]
         for name in self.names:
             (self.assets / name).write_bytes(f"synthetic {name}".encode())
         (self.assets / "SHA256SUMS").write_text("".join(
@@ -89,6 +90,16 @@ class ReleaseAssetTests(unittest.TestCase):
         archive = self.assets / self.names[0]
         archive.rename(self.root / "private-file")
         archive.symlink_to(self.root / "private-file")
+        self.assertNotEqual(self.upload().returncode, 0)
+        self.assertFalse(self.log.exists())
+
+    def test_missing_or_wrong_version_skill_stops_before_upload(self):
+        skill = self.assets / self.names[1]
+        contents = skill.read_bytes()
+        skill.unlink()
+        self.assertNotEqual(self.upload().returncode, 0)
+        self.assertFalse(self.log.exists())
+        (self.assets / "keyleak-agent-skill-v0.6.0.zip").write_bytes(contents)
         self.assertNotEqual(self.upload().returncode, 0)
         self.assertFalse(self.log.exists())
 
