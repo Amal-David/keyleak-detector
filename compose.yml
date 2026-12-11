@@ -13,9 +13,6 @@ services:
       # the host default is loopback-only.
       - KEYLEAK_HOST=0.0.0.0
       - KEYLEAK_EXTENSION_TOKEN=${KEYLEAK_EXTENSION_TOKEN:-}
-    volumes:
-      # Mount logs directory (optional - for persistent logs)
-      - ./logs:/app/logs
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import requests; response = requests.get('http://localhost:5002/healthz', timeout=5); response.raise_for_status()"]

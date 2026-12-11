@@ -1,5 +1,6 @@
-# Use Python 3.12 on Debian Bookworm (stable) for reliable apt repos
-FROM python:3.12-slim-bookworm
+# Python 3.12 on Debian Bookworm, pinned to the verified multi-architecture
+# manifest so a mutable registry tag cannot silently replace the build base.
+FROM python:3.12-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 # Tool versions
 ARG TARGETARCH
@@ -75,11 +76,17 @@ RUN set -eux && \
         /usr/share/man \
         /usr/share/locale
 
-# Copy application files
-COPY . .
+# Run the scanner as an unprivileged account. The browser/tool installation
+# remains a root-only image-build operation; runtime code receives only its
+# owned application and log directories.
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin keyleak && \
+    mkdir -p /app/logs && \
+    chown keyleak:keyleak /app /app/logs
 
-# Create directory for logs
-RUN mkdir -p /app/logs
+# Copy application files without leaving a root-owned writable checkout.
+COPY --chown=keyleak:keyleak . .
+
+USER keyleak
 
 # Expose port 5002
 EXPOSE 5002
