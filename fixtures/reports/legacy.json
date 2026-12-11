@@ -1,0 +1,26 @@
+{
+  "target": "fixtures/synthetic.txt",
+  "scan_mode": "local",
+  "generated_at": "2026-12-11T00:00:00+00:00",
+  "retest_command": "",
+  "findings": [
+    {
+      "id": "finding_legacy_fixture",
+      "type": "synthetic_secret",
+      "severity": "high",
+      "confidence": 0.9,
+      "detector_id": "fixture:secret",
+      "source": "fixtures/synthetic.txt",
+      "evidence": {
+        "source": "fixtures/synthetic.txt",
+        "line": 3,
+        "redacted_value": "[redacted:abc12345]"
+      },
+      "risk_reason": "Synthetic credential-shaped content.",
+      "remediation": "Replace the synthetic fixture.",
+      "validation_status": "validated",
+      "category": "leak",
+      "references": []
+    }
+  ]
+}

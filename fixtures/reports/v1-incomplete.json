@@ -1,0 +1,108 @@
+{
+  "coverage": {
+    "schema_version": 1,
+    "scope": "files",
+    "status": "incomplete",
+    "attempted": 3,
+    "completed": 2,
+    "skipped": 1,
+    "failed": 0,
+    "message": "Some scan scope was skipped or failed.",
+    "reasons": [
+      "Synthetic file exceeds the selected fixture limit."
+    ]
+  },
+  "inventory": {
+    "selected": 3,
+    "unsupported": 0
+  },
+  "schema_version": 1,
+  "scanner_version": "0.8.1",
+  "coverage_status": "incomplete",
+  "fingerprint_metadata": {
+    "scheme": "klfp1",
+    "key_required": true,
+    "finding_id_scope": "report",
+    "present": 0,
+    "total": 2
+  },
+  "target": "artifacts",
+  "scan_mode": "local",
+  "generated_at": "2026-12-11T00:00:00+00:00",
+  "verdict": {
+    "status": "BLOCK_SHIP",
+    "label": "BLOCK SHIP",
+    "reason": "1 high/critical exposure(s); static detections \u2014 verify before relying on them. Fix before release."
+  },
+  "summary": {
+    "total_findings": 2,
+    "critical_severity": 1,
+    "high_severity": 0,
+    "medium_severity": 0,
+    "low_severity": 1,
+    "info_severity": 0
+  },
+  "retest_command": "",
+  "findings": [
+    {
+      "id": "finding_8501818256278bba",
+      "type": "synthetic_secret",
+      "severity": "critical",
+      "confidence": 0.9,
+      "detector_id": "fixture:secret",
+      "source": "artifacts/synthetic.js",
+      "evidence": {
+        "source": "artifacts/synthetic.js",
+        "snippet": "credential=[redacted:abc12345]",
+        "line": 4,
+        "request_url": "https://example.test/synthetic.js",
+        "response_status": 200,
+        "redacted_value": "[redacted:abc12345]"
+      },
+      "redacted_value": "[redacted:abc12345]",
+      "risk_reason": "Synthetic credential-shaped content in an artifact.",
+      "remediation": "Replace the synthetic fixture.",
+      "category": "leak",
+      "references": [
+        "https://example.test/remediation"
+      ],
+      "validation_status": "validated",
+      "remediation_v2": {
+        "what_leaked": "Synthetic value.",
+        "why_it_matters": "Fixture only.",
+        "fix_steps": [
+          "Replace the synthetic fixture."
+        ],
+        "verify_command": ""
+      }
+    },
+    {
+      "id": "finding_bf81502250605267",
+      "type": "synthetic_public_config",
+      "severity": "low",
+      "confidence": 0.0,
+      "detector_id": "fixture:public-config",
+      "source": "artifacts/synthetic.bin",
+      "evidence": {
+        "source": "artifacts/synthetic.bin",
+        "snippet": "",
+        "line": null,
+        "request_url": "",
+        "response_status": null,
+        "redacted_value": "[redacted:12345678]",
+        "byte_offset": 12,
+        "byte_length": 9,
+        "extraction": {
+          "format": "synthetic",
+          "transforms": []
+        }
+      },
+      "redacted_value": "[redacted:12345678]",
+      "risk_reason": "Public configuration fixture; presence alone is not a vulnerability.",
+      "remediation": "Review configuration locally.",
+      "category": "leak",
+      "references": [],
+      "validation_status": "public_by_design"
+    }
+  ]
+}

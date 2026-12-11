@@ -6,6 +6,20 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## Unreleased
 
+### Added
+
+- A portable `keyleak` Agent Skill for local credential review, artifact scans,
+  report triage, and remediation checks, with installation instructions for
+  Claude Code, Codex, and Oh My Pi.
+- Versioned native report metadata describing the producing scanner, coverage,
+  and the availability of stable finding fingerprints.
+
+### Fixed
+
+- SARIF exports preserve original severity, confidence, validation status, and
+  redacted evidence. Report imports and diffs retain coverage limitations rather
+  than presenting a partial assessment as complete.
+
 ## [0.8.1] — 2026-11-20
 
 A small release that labels keys meant for browsers instead of reporting them

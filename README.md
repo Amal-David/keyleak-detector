@@ -85,6 +85,24 @@ The command exits `2` when findings reach `--fail-on` or coverage is incomplete.
 
 Browser mode, SARIF upload, and preview-deployment examples: [GitHub Action guide](https://github.com/Amal-David/keyleak-detector/blob/main/docs/github-action.md).
 
+## AI agent skill
+
+Use the portable [`keyleak` skill](skills/keyleak/SKILL.md) from Claude Code,
+Codex, Oh My Pi (OMP), or another Agent Skills-compatible host. It guides local
+secret checks, artifact inspection, report triage, and verification of fixes
+with redacted evidence and explicit coverage.
+
+From a trusted checkout, install it into the project your agent is reviewing:
+
+```bash
+python scripts/install_agent_skill.py --agent claude --project /path/to/your-project
+```
+
+Choose `--agent codex` or `--agent omp` for those hosts. The installer copies
+instructions only; install the KeyLeak CLI separately. See the [agent skill
+guide](docs/AGENT_SKILLS.md) for user-wide installation, invocation commands,
+example requests, and host documentation.
+
 ## More
 
 - [Scanner workflows](https://github.com/Amal-David/keyleak-detector/blob/main/docs/SCANNER_WORKFLOWS.md): every command, coverage options, verdicts, exit codes

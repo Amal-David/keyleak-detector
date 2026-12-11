@@ -49,6 +49,10 @@ tmp/
 !docs/SCANNER_WORKFLOWS.md
 !.claude/skills/**/SKILL.md
 !.codex/skills/**/SKILL.md
+!skills/keyleak/**/*.md
+!skills/keyleak/SKILL.md
+!docs/AGENT_SKILLS.md
+!docs/REPORT_FORMAT.md
 !docs/BINARY_ARTIFACT_SCANNING.md
 !docs/BROWSER_APP.md
 !docs/CHROME_EXTENSION.md

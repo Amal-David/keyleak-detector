@@ -37,6 +37,10 @@ class CapabilitiesTests(unittest.TestCase):
             self.assertEqual(pack['status'], 'registered' if count else 'unpopulated')
 
     def test_skill_routes_and_command_names_exist(self):
+        portable = capability_catalog()['portable_skill']
+        skill_text = Path(portable['path']).read_text()
+        self.assertTrue(skill_text.startswith('---\nname: ' + portable['name'] + '\n'))
+        self.assertTrue(Path(portable['installation_guide']).is_file())
         parser = build_parser()
         commands = next(action.choices for action in parser._actions if hasattr(action, 'choices') and isinstance(action.choices, dict))
         for workflow in capability_catalog()['workflows']:

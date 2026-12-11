@@ -3,6 +3,7 @@
 from . import __version__
 from .bundles import BUNDLES, runnable_packs, unpopulated_packs
 from .detectors import DETECTORS, DETECTOR_PACKS, PROFILE_PACKS
+from .models import REPORT_SCHEMA_VERSION
 
 
 def capability_catalog():
@@ -12,6 +13,13 @@ def capability_catalog():
         "scanner_version": __version__,
         "discovery_only": True,
         "positioning": "Local evidence collection and remediation verification for security agents.",
+        "portable_skill": {
+            "name": "keyleak",
+            "path": "skills/keyleak/SKILL.md",
+            "installation_guide": "docs/AGENT_SKILLS.md",
+            "hosts": ["claude-code", "codex", "omp"],
+            "distribution": "Repository-distributed; install the skill separately from the CLI.",
+        },
         "workflows": [
             {"id": "local-secrets", "command": "local", "network": False,
              "purpose": "Find credential patterns in local config, logs and source maps.",
@@ -60,9 +68,13 @@ def capability_catalog():
             for bundle in BUNDLES.values()
         ],
         "report_contract": {
+            "schema_version": REPORT_SCHEMA_VERSION,
+            "documentation": "docs/REPORT_FORMAT.md",
             "formats": ["json", "sarif", "markdown", "html"],
+            "coverage_statuses": ["complete", "incomplete", "unknown"],
+            "fingerprints": "Cross-run fingerprints require a shared KEYLEAK_FINDING_FINGERPRINT_KEY; finding.id is report-local.",
             "exit_codes": {"0": "Command completed successfully. Plans and discovery do not scan; inspect coverage in scan reports.",
-                           "1": "Command failed.", "2": "Threshold reached or coverage incomplete."},
+                           "1": "Command failed, or audit phases were incomplete.", "2": "Threshold reached or coverage incomplete (audit-only incompleteness uses 1)."},
             "interpretation": "A pattern match or correlated lead is not proof of exploitability. Inspect validation_status and coverage.",
         },
         "limitations": [

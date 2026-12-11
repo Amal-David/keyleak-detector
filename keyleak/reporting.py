@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import shlex
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -490,13 +491,36 @@ def format_html(report: ScanReport) -> str:
 </html>"""
 
 
+def _sarif_evidence(item: Dict[str, Any]) -> Dict[str, Any]:
+    """Export provenance and masked values; free-form context may contain other secrets."""
+    evidence = dict(item["evidence"])
+    evidence.pop("snippet", None)
+    value = str(evidence.get("redacted_value") or "")
+    masked = re.fullmatch(
+        r"(?:\[redacted(?::[0-9a-f]{8})?\]|[^\r\n]{1,6}\.\.\.\[redacted\](?:\.\.\.[^\r\n]{1,4})?)",
+        value,
+    )
+    raw_value = value if value and not masked else None
+    evidence["redacted_value"] = "[redacted]" if raw_value else value
+    for key in ("source", "request_url"):
+        text = str(evidence.get(key) or "")
+        evidence[key] = redact_url(text.replace(raw_value, "[redacted]") if raw_value else text)
+    return evidence
+
+
 def format_sarif(report: ScanReport) -> str:
-    """Export binary byte locations and run coverage without inventing source line positions."""
+    """Preserve evidence, finding semantics and recorded coverage in SARIF 2.1.0."""
     rules = {}
     results = []
+    payload = report.to_dict()
 
     for finding in report.findings:
         item = finding.to_dict()
+        evidence = _sarif_evidence(item)
+        source = redact_url(item["source"])
+        original_value = str(item["evidence"].get("redacted_value") or "")
+        if original_value and original_value != evidence["redacted_value"]:
+            source = source.replace(original_value, "[redacted]")
         detector_id = item["detector_id"]
         remediation = _remediation_details(item)
         sarif_remediation = (
@@ -525,7 +549,7 @@ def format_sarif(report: ScanReport) -> str:
                 "locations": [
                     {
                         "physicalLocation": {
-                            "artifactLocation": {"uri": item["source"]},
+                            "artifactLocation": {"uri": evidence["source"] or source},
                             "region": {
                                 **(
                                     {"byteOffset": item["evidence"]["byte_offset"],
@@ -543,6 +567,13 @@ def format_sarif(report: ScanReport) -> str:
                 },
                 "properties": {
                     "category": item.get("category") or "",
+                    "severity": item["severity"],
+                    "confidence": item["confidence"],
+                    "validation_status": item["validation_status"],
+                    "source": source,
+                    "evidence": evidence,
+                    "remediation": str(item["remediation"]),
+                    "references": item.get("references") or [],
                     **({"extraction": item["evidence"]["extraction"]} if item["evidence"].get("extraction") else {}),
                     **({"remediation_v2": sarif_remediation} if sarif_remediation is not None else {}),
                 },
@@ -557,12 +588,31 @@ def format_sarif(report: ScanReport) -> str:
                 "tool": {
                     "driver": {
                         "name": "KeyLeak Detector",
+                        **({"version": report.scanner_version} if report.scanner_version is not None else {}),
                         "informationUri": "https://github.com/Amal-David/keyleak-detector",
                         "rules": list(rules.values()),
                     }
                 },
                 "results": results,
-                "properties": {key: report.extra[key] for key in ("coverage", "inventory", "scan_manifest", "database_audits") if key in report.extra},
+                **({
+                    "invocations": [{
+                        "executionSuccessful": report.coverage_status == "complete",
+                        **({"toolExecutionNotifications": [{
+                            "descriptor": {"id": "keyleak.incomplete-coverage"},
+                            "level": "warning",
+                            "message": {"text": "Selected scan coverage is incomplete or malformed; inspect the recorded coverage before relying on this report."},
+                        }]} if report.coverage_status == "incomplete" else {}),
+                    }],
+                } if report.coverage_status != "unknown" else {}),
+                "properties": {
+                    key: payload[key]
+                    for key in (
+                        "schema_version", "scanner_version", "coverage_status", "fingerprint_metadata",
+                        "target", "scan_mode", "generated_at", "retest_command", "coverage",
+                        "audit_coverage", "inventory", "scan_manifest", "database_audits",
+                    )
+                    if key in payload
+                },
             }
         ],
     }

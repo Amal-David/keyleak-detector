@@ -191,11 +191,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"audit failed: {exc.__class__.__name__}", file=sys.stderr)
             return 1
         args.suppressions_applied = True
-        exit_code = _emit_report(report, args)
-        audit_coverage = report.extra.get("audit_coverage")
-        if exit_code == 0 and isinstance(audit_coverage, dict) and audit_coverage.get("status") != "complete":
-            return 1
-        return exit_code
+        return _emit_report(report, args)
 
     if args.command == "scan":
         try:
@@ -255,8 +251,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             baseline = load_report(Path(args.baseline_report))
             current = load_report(Path(args.current_report))
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"Could not load reports: {exc}", file=sys.stderr)
+        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            print("Could not load reports: unreadable, malformed, or unsupported JSON/SARIF report.", file=sys.stderr)
             return 1
         report = diff_reports(baseline, current)
         return _emit_report(report, args)
@@ -785,8 +781,15 @@ def _emit_report(report, args: argparse.Namespace) -> int:
     else:
         print(report_to_text(report))
 
-    coverage_incomplete = "coverage" in report.extra and coverage_is_incomplete(report.extra["coverage"])
-    if coverage_incomplete or fail_threshold_met(report, args.fail_on):
+    coverage_incomplete = report.coverage_status == "incomplete"
+    if fail_threshold_met(report, args.fail_on):
+        return 2
+    if coverage_incomplete:
+        # Preserve audit's historical phase-failure status. Threshold failures
+        # and explicit file-coverage gaps still use the shared gate status 2.
+        file_coverage_incomplete = "coverage" in report.extra and coverage_is_incomplete(report.extra["coverage"])
+        if getattr(args, "command", "") == "audit" and not file_coverage_incomplete:
+            return 1
         return 2
     return 0
 

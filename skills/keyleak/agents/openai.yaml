@@ -1,0 +1,4 @@
+interface:
+  display_name: "KeyLeak"
+  short_description: "Review local secret exposures and remediation evidence"
+  default_prompt: "Use $keyleak to check this project for exposed secrets and summarize redacted findings, coverage, and fixes."

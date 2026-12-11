@@ -565,10 +565,9 @@ class HtmlReportTests(unittest.TestCase):
             results["Second finding with shared rule."]["properties"]["remediation_v2"]["what_leaked"],
             "Different leaked value.",
         )
-        self.assertEqual(
-            results["Review the malformed remediation."]["properties"],
-            {"category": ""},
-        )
+        malformed_properties = results["Review the malformed remediation."]["properties"]
+        self.assertEqual(malformed_properties["category"], "")
+        self.assertNotIn("remediation_v2", malformed_properties)
         self.assertEqual(
             results["Review the exposure."]["properties"]["remediation_v2"]["fix_steps"],
             ["Rotate <key> & revoke it."],

@@ -7,7 +7,8 @@ from datetime import datetime, timezone
 from itertools import islice
 from typing import Any, Dict, Iterable, List, Optional
 
-from .fingerprints import finding_fingerprint
+from . import __version__
+from .fingerprints import FINGERPRINT_PREFIX, finding_fingerprint
 from .redaction import redact_snippet, redact_url, redact_value, stable_id
 
 
@@ -22,6 +23,7 @@ SEVERITY_ORDER = {
 VERDICT_SAFE = "SAFE_TO_SHIP"
 VERDICT_REVIEW = "REVIEW"
 VERDICT_BLOCK = "BLOCK_SHIP"
+REPORT_SCHEMA_VERSION = 1
 
 
 def build_coverage(
@@ -282,6 +284,45 @@ class ScanReport:
     generated_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     retest_command: str = ""
     extra: Dict[str, Any] = field(default_factory=dict)
+    scanner_version: Optional[str] = field(default_factory=lambda: __version__)
+
+    @property
+    def coverage_status(self) -> str:
+        """Summarize recorded scope without interpreting missing metadata as complete."""
+        recorded = False
+        if "coverage" in self.extra:
+            recorded = True
+            if coverage_is_incomplete(self.extra["coverage"]):
+                return "incomplete"
+        if "audit_coverage" in self.extra:
+            recorded = True
+            audit = self.extra["audit_coverage"]
+            if (
+                not isinstance(audit, dict)
+                or audit.get("status") != "complete"
+                or audit.get("incomplete_phase_ids")
+                or audit.get("incomplete_phases")
+            ):
+                return "incomplete"
+        if "database_audits" in self.extra:
+            audits = self.extra["database_audits"]
+            if not isinstance(audits, list) or any(
+                not isinstance(audit, dict) or audit.get("status") != "complete"
+                for audit in audits
+            ):
+                return "incomplete"
+        return "complete" if recorded else "unknown"
+
+    @property
+    def fingerprint_metadata(self) -> Dict[str, Any]:
+        """Describe emitted identities, independent of the importing process's key."""
+        return {
+            "scheme": FINGERPRINT_PREFIX,
+            "key_required": True,
+            "finding_id_scope": "report",
+            "present": sum(bool(finding.fingerprint) for finding in self.findings),
+            "total": len(self.findings),
+        }
 
     @property
     def summary(self) -> Dict[str, int]:
@@ -353,11 +394,19 @@ class ScanReport:
         audit_coverage = self.extra.get("audit_coverage")
         if isinstance(audit_coverage, dict) and audit_coverage.get("status") != "complete":
             incomplete = audit_coverage.get("incomplete_phase_ids") or []
+            if not isinstance(incomplete, list):
+                incomplete = []
             phase_text = ", ".join(str(phase) for phase in incomplete) or "one or more phases"
             return {
                 "status": VERDICT_REVIEW,
                 "label": "REVIEW",
                 "reason": f"Audit coverage is incomplete ({phase_text}); do not treat this assessment as clean.",
+            }
+        if self.coverage_status == "incomplete":
+            return {
+                "status": VERDICT_REVIEW,
+                "label": "REVIEW",
+                "reason": "Recorded scan scope is incomplete or malformed; review coverage before relying on this assessment.",
             }
         return {
             "status": VERDICT_SAFE,
@@ -368,6 +417,10 @@ class ScanReport:
     def to_dict(self) -> Dict[str, Any]:
         payload = dict(self.extra)
         payload.update({
+            "schema_version": REPORT_SCHEMA_VERSION,
+            "scanner_version": self.scanner_version,
+            "coverage_status": self.coverage_status,
+            "fingerprint_metadata": self.fingerprint_metadata,
             "target": redact_url(self.target),
             "scan_mode": self.scan_mode,
             "generated_at": self.generated_at,
@@ -380,7 +433,25 @@ class ScanReport:
 
     @classmethod
     def from_dict(cls, payload: Dict[str, Any]) -> "ScanReport":
+        """Read current and legacy reports; never guess at an unknown schema."""
+        if not isinstance(payload, dict):
+            raise ValueError("A KeyLeak report must be a JSON object")
+        if "schema_version" in payload and (
+            type(payload["schema_version"]) is not int
+            or payload["schema_version"] != REPORT_SCHEMA_VERSION
+        ):
+            raise ValueError("Unsupported KeyLeak report schema_version; expected 1 or an unversioned legacy report")
+        manifest = payload.get("scan_manifest")
+        scanner_version = payload.get(
+            "scanner_version", manifest.get("scanner_version") if isinstance(manifest, dict) else None,
+        )
+        if scanner_version is not None and (not isinstance(scanner_version, str) or not scanner_version.strip()):
+            raise ValueError("Report scanner_version must be a nonempty string or null")
         known_keys = {
+            "schema_version",
+            "scanner_version",
+            "coverage_status",
+            "fingerprint_metadata",
             "target",
             "scan_mode",
             "generated_at",
@@ -396,6 +467,7 @@ class ScanReport:
             generated_at=str(payload.get("generated_at") or datetime.now(timezone.utc).isoformat()),
             retest_command=str(payload.get("retest_command") or ""),
             extra={key: value for key, value in payload.items() if key not in known_keys},
+            scanner_version=scanner_version,
         )
 
 
