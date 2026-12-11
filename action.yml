@@ -64,10 +64,8 @@ runs:
         KL_MODE: ${{ inputs.mode }}
         KL_ACTION_PATH: ${{ github.action_path }}
       run: |
-        python -I -m pip install --upgrade pip
         python -I -m pip install -e "$KL_ACTION_PATH"
         if [ "$KL_MODE" = "browser" ] || [ "$KL_MODE" = "both" ]; then
-          python -I -m pip install playwright
           python -I -m playwright install chromium --with-deps
         fi
 
