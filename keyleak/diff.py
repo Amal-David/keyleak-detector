@@ -94,13 +94,9 @@ def _sarif_to_report(sarif: Dict[str, Any], target: str = "") -> ScanReport:
             metadata["scanner_version"] = driver.get("version") if is_keyleak else None
         report = ScanReport.from_dict(metadata)
         if any(invocation.get("executionSuccessful") is False for invocation in run.get("invocations") or []):
-            # A failed tool run cannot become clean just because a generic importer
-            # omitted KeyLeak's custom coverage properties.
-            if report.coverage_status != "incomplete":
-                report.extra["coverage"] = build_coverage(
-                    "sarif-execution", 1, 0, failed=1,
-                    reasons=["The SARIF tool invocation did not complete successfully."],
-                )
+            # Execution failure is independent of file-scope evidence. Retain
+            # original counts and reasons instead of replacing them with a run.
+            report.extra["sarif_execution_failed"] = True
         reports.append(report)
     if len(reports) == 1:
         return reports[0]
@@ -152,7 +148,7 @@ def diff_reports(baseline: ScanReport, current: ScanReport) -> ScanReport:
         profile=current.extra.get("profile") if isinstance(current.extra, dict) else "diff",
         packs=current.extra.get("packs") if isinstance(current.extra, dict) else None,
     )
-    for key in ("coverage", "audit_coverage", "inventory", "scan_manifest", "database_audits", "sarif_run_metadata"):
+    for key in ("coverage", "audit_coverage", "inventory", "scan_manifest", "database_audits", "sarif_run_metadata", "sarif_execution_failed"):
         if key in current.extra:
             report.extra[key] = current.extra[key]
     report.scanner_version = current.scanner_version

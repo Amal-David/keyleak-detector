@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from itertools import islice
@@ -250,6 +251,9 @@ class Finding:
 
     @classmethod
     def from_dict(cls, payload: Dict[str, Any]) -> "Finding":
+        remediation_v2 = payload.get("remediation_v2")
+        if remediation_v2 is not None and not isinstance(remediation_v2, Mapping):
+            raise ValueError("Finding remediation_v2 must be an object or null")
         evidence_payload = payload.get("evidence") or {}
         evidence = Evidence.from_dict(
             {
@@ -272,7 +276,7 @@ class Finding:
             references=list(payload.get("references") or []),
             id=str(payload.get("id") or ""),
             fingerprint=str(payload.get("fingerprint") or ""),
-            remediation_v2=payload.get("remediation_v2"),
+            remediation_v2=dict(remediation_v2) if remediation_v2 is not None else None,
         )
 
 
@@ -289,6 +293,8 @@ class ScanReport:
     @property
     def coverage_status(self) -> str:
         """Summarize recorded scope without interpreting missing metadata as complete."""
+        if self.extra.get("sarif_execution_failed") is True:
+            return "incomplete"
         recorded = False
         if "coverage" in self.extra:
             recorded = True
@@ -447,6 +453,8 @@ class ScanReport:
         )
         if scanner_version is not None and (not isinstance(scanner_version, str) or not scanner_version.strip()):
             raise ValueError("Report scanner_version must be a nonempty string or null")
+        if "sarif_execution_failed" in payload and type(payload["sarif_execution_failed"]) is not bool:
+            raise ValueError("Report sarif_execution_failed must be a boolean")
         known_keys = {
             "schema_version",
             "scanner_version",

@@ -83,6 +83,11 @@ can also include `audit_coverage`; provider review prerequisites are retained in
 `coverage_status` is recomputed from those underlying records. An imported string
 claiming `"coverage_status": "complete"` cannot replace them.
 
+An imported unsuccessful SARIF invocation is retained separately as
+`sarif_execution_failed: true`. It also makes coverage incomplete, without
+replacing the original file scope, counts, or reasons. This optional field must
+be a boolean; `false` alone does not establish that a scan completed.
+
 - `complete`: recorded selected scope completed, with no recorded file, audit, or
   database-review gap.
 - `incomplete`: recorded scope is incomplete or malformed, or a required review
@@ -139,6 +144,8 @@ separate. A single exported KeyLeak report produces one SARIF run.
 | Report schema and producer version | `runs[].properties.schema_version` and `.scanner_version`. |
 | Target, workflow, timestamp, retest text | Corresponding `runs[].properties` fields. |
 | Coverage summary and details | `runs[].properties.coverage_status`, `.coverage`, `.audit_coverage`, `.database_audits`; inventory and scan manifest also survive. |
+| Recorded invocation failure | `runs[].properties.sarif_execution_failed`, independently of the original coverage records. |
+| Original multi-run metadata | `runs[].properties.sarif_run_metadata`, retaining the per-run targets, producer versions, and coverage through diff and re-export. |
 | Finding identity | `results[].partialFingerprints.findingId`; optional `.findingFingerprint`. |
 | Original severity | `results[].properties.severity`. SARIF's `level` alone combines critical/high into `error` and low/info into `note`. |
 | Confidence and validation status | `results[].properties.confidence` and `.validation_status`. |
@@ -158,7 +165,8 @@ claiming success.
 The built-in JSON/SARIF reader used by `keyleak diff` preserves these KeyLeak
 properties and accepts older SARIF with conservative fallbacks. Unsupported or
 malformed inputs return CLI exit `1` with a bounded error message that does not
-echo report content or a traceback. A standard failed
+echo report content or a traceback. This includes numeric conversion overflow and
+non-object structured remediation. A standard failed
 invocation remains incomplete even when custom properties are absent. A mixed
 multi-run import retains all findings and per-run metadata, summarizes coverage
 in units of runs, and leaves its single producer version unknown.

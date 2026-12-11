@@ -251,7 +251,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             baseline = load_report(Path(args.baseline_report))
             current = load_report(Path(args.current_report))
-        except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
             print("Could not load reports: unreadable, malformed, or unsupported JSON/SARIF report.", file=sys.stderr)
             return 1
         report = diff_reports(baseline, current)

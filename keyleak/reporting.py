@@ -610,6 +610,7 @@ def format_sarif(report: ScanReport) -> str:
                         "schema_version", "scanner_version", "coverage_status", "fingerprint_metadata",
                         "target", "scan_mode", "generated_at", "retest_command", "coverage",
                         "audit_coverage", "inventory", "scan_manifest", "database_audits",
+                        "sarif_run_metadata", "sarif_execution_failed",
                     )
                     if key in payload
                 },

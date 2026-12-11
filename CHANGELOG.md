@@ -19,6 +19,9 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 - SARIF exports preserve original severity, confidence, validation status, and
   redacted evidence. Report imports and diffs retain coverage limitations rather
   than presenting a partial assessment as complete.
+- SARIF re-exports retain per-run provenance and original file coverage when an
+  invocation fails. Invalid numeric and structured remediation inputs return a
+  bounded import error.
 
 ## [0.8.1] — 2026-11-20
 
