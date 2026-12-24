@@ -165,6 +165,10 @@ def run_smoke() -> None:
         require(sarif.get("version") == "2.1.0" and sarif.get("runs")
                 and sarif["runs"][0].get("results"), "Missing SARIF findings")
 
+        result = run("-m", "keyleak.cli", "--offline", "demo")
+        require(result.returncode == 0 and "BLOCK SHIP" in result.stdout,
+                "Installed demo did not report its bundled sample")
+
         missing = cwd / "missing"
         result = run("-m", "keyleak.cli", "--offline", "local", str(missing), "--json")
         check_json_report(result.stdout, exit_code=result.returncode, expected_exit=2,
@@ -180,7 +184,7 @@ def run_smoke() -> None:
                           expected_coverage="incomplete", expected_verdict="REVIEW",
                           expect_findings=False)
         print("PASS: installed identity, console entry point, clean/secret scans, "
-              "JSON/SARIF redaction, missing/oversized coverage")
+              "JSON/SARIF redaction, bundled demo, missing/oversized coverage")
 
 
 def main() -> int:

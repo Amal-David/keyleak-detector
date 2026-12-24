@@ -40,7 +40,7 @@ Avoid detectors that only match variable names like `apiKey`, `token`, or `secre
 
 ```bash
 python -m unittest
-poetry run keyleak local fixtures/vulnerable-demo
+poetry run keyleak local keyleak/fixtures/vulnerable-demo
 ```
 
 ## Severity Guidance

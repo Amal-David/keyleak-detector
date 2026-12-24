@@ -6,6 +6,25 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-25
+
+An accuracy and agent-use release: scans check every text file for keys, report
+fewer false alarms, and come with a portable skill for coding agents. Expect new
+findings on the first run. The Chrome extension release is v1.4.0 and is
+distributed separately.
+
+### Added
+
+- A portable `keyleak` Agent Skill for local credential review, artifact scans,
+  report triage, and remediation checks, with installation instructions for
+  Claude Code, Codex, and Oh My Pi.
+- Versioned native report metadata describing the producing scanner, coverage,
+  and the availability of stable finding fingerprints.
+- A versioned, allowlisted agent-skill ZIP with its copy installer, documentation,
+  and release checksums, plus pinned Skills CLI installation instructions.
+- Reproducible synthetic offline evidence examples and contribution plans for
+  DefectDojo report imports and ARTEX evidence review.
+
 ### Changed
 
 - Local scans check every text file for credentials, whatever its name.
@@ -31,6 +50,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `keyleak demo` works in an installed package. Its sample files were left out.
 - Browser scans no longer report a 403, 503 or other error page as safe to ship.
 - Browser scans read response bodies up to 10 MiB instead of 2 MiB, and report
   incomplete coverage when a body could not be read.
@@ -49,15 +69,21 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 - Install scripts that only load a file from their own package, as core-js does,
   are not flagged, and Apache's default 404 page is not reported as an unclaimed
   Unbounce domain.
+- SARIF exports preserve original severity, confidence, validation status, and
+  redacted evidence. Report imports and diffs retain coverage limitations rather
+  than presenting a partial assessment as complete.
+- SARIF re-exports retain per-run provenance and original file coverage when an
+  invocation fails. Invalid numeric, structured remediation, and pack metadata
+  inputs return a bounded import error.
+- Text, Markdown, and HTML coverage summaries handle malformed database-audit
+  metadata without failing.
 
 ### Browser app
 
 - A file that contains a cloud-storage link is scanned. Before, it was skipped
   and reported as a coverage gap.
 
-### Chrome extension
-
-Not published yet: the manifest stays at 1.3.2 until the next extension release.
+### Chrome extension 1.4.0 — 2026-12-25
 
 - Sites on shared hosts such as `vercel.app`, `cloudfront.net` and
   `github.io` are scanned. Provider and vendor domains are matched by host, so
@@ -79,35 +105,6 @@ Not published yet: the manifest stays at 1.3.2 until the next extension release.
 - Scans that finish together no longer overwrite each other's findings, the
   report is about the page rather than an embedded frame, and pages that extend
   `WebSocket` keep working.
-
-## [0.9.0] — 2026-12-11
-
-An integration and agent-use release: review local credential exposure with a
-portable skill and exchange reports without losing evidence or coverage context.
-The Chrome extension remains at its independent version, 1.3.2.
-
-### Added
-
-- A portable `keyleak` Agent Skill for local credential review, artifact scans,
-  report triage, and remediation checks, with installation instructions for
-  Claude Code, Codex, and Oh My Pi.
-- Versioned native report metadata describing the producing scanner, coverage,
-  and the availability of stable finding fingerprints.
-- A versioned, allowlisted agent-skill ZIP with its copy installer, documentation,
-  and release checksums, plus pinned Skills CLI installation instructions.
-- Reproducible synthetic offline evidence examples and contribution plans for
-  DefectDojo report imports and ARTEX evidence review.
-
-### Fixed
-
-- SARIF exports preserve original severity, confidence, validation status, and
-  redacted evidence. Report imports and diffs retain coverage limitations rather
-  than presenting a partial assessment as complete.
-- SARIF re-exports retain per-run provenance and original file coverage when an
-  invocation fails. Invalid numeric, structured remediation, and pack metadata
-  inputs return a bounded import error.
-- Text, Markdown, and HTML coverage summaries handle malformed database-audit
-  metadata without failing.
 
 ### Distribution
 
