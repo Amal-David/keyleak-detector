@@ -316,6 +316,7 @@ class ReportContractTests(unittest.TestCase):
             with self.subTest(producer=producer):
                 payload = self.fixture("legacy.json")
                 payload["scanner_version"] = producer
+                payload["target"] = "/project"
                 payload["findings"][0]["source"] = "/project/fixtures/synthetic.txt"
                 original = ScanReport.from_dict(payload)
                 with mock.patch.dict(os.environ, {DISABLE_DEFAULTS_ENV: "0"}):
@@ -334,6 +335,7 @@ class ReportContractTests(unittest.TestCase):
                 with self.subTest(producer=producer):
                     payload = self.fixture("legacy.json")
                     payload["scanner_version"] = producer
+                    payload["target"] = "/project"
                     payload["findings"][0]["source"] = "/project/fixtures/synthetic.txt"
                     current.write_text(json.dumps(payload), encoding="utf-8")
                     with mock.patch.dict(os.environ, {DISABLE_DEFAULTS_ENV: "0"}):

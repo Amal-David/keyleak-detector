@@ -93,7 +93,7 @@ function render(data) {
     filtersEl.style.display = 'none';
     content.innerHTML = `
       <div class="status">
-        <strong>${escapeHtml(report.verdict?.label || 'SAFE TO SHIP')}</strong><br>
+        <strong>${escapeHtml(report.verdict?.label || 'REVIEW')}</strong><br>
         No findings detected in covered browser surfaces. Run the full local scan before release.
       </div>`;
     return;
@@ -105,9 +105,9 @@ function render(data) {
 
 function updateVerdict(report, url) {
   const verdict = report.verdict || {
-    label: 'SAFE TO SHIP',
-    status: 'SAFE_TO_SHIP',
-    reason: 'No findings detected in covered browser surfaces.',
+    label: 'REVIEW',
+    status: 'REVIEW',
+    reason: 'The scan results could not be read.',
   };
 
   verdictBadge.textContent = verdict.label || 'REVIEW';

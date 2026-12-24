@@ -23,7 +23,7 @@ test('an incomplete zero-finding SARIF is explicitly unsuccessful', () => {
   assert.match(run.invocations[0].toolExecutionNotifications[0].message.text, /Unsupported/);
 });
 test('SARIF keeps redacted findings and encodes source paths without inventing line numbers', async () => {
-  const canary = 'sk-proj-' + 'b'.repeat(24);
+  const canary = 'sk-proj-' + 'a1B2c3D4e5F6g7H8j9K0m2N4';
   const result = await scanInputs([{name:'src/my config.js', content:canary}]);
   const exported = exportReport(result, 'sarif').content;
   const run = JSON.parse(exported).runs[0];

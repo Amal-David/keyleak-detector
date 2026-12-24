@@ -109,10 +109,10 @@ test('unsupported compressed input is an explicit coverage gap', async () => {
   assert.equal(report.verdict.status, 'INCOMPLETE');
 });
 
-test('the shared analyzer cloud-storage content exclusion cannot appear clean', async () => {
+test('a signed storage link does not hide a key beside it', async () => {
   const report = await scanInputs([{ name: 'app.js', content: `${KEY}\nhttps://bucket.s3.amazonaws.com/file?X-Amz-Signature=abc` }]);
-  assert(codes(report).includes('analyzer_filter'));
-  assert.equal(report.coverage.status, 'partial');
+  assert.equal(report.findings.length, 1);
+  assert.equal(report.coverage.status, 'complete');
 });
 
 test('file, input, and entry caps are explicit and callers cannot increase bounds', async () => {

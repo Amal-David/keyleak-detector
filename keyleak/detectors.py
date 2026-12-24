@@ -48,9 +48,12 @@ class Detector:
     # ``sk-indigo-twilight-color-1`` while keeping real high-entropy keys.
     # ``None`` skips the check.
     min_entropy: Optional[float] = None
+    # Provider tokens have a fixed-case prefix; matching them case-insensitively
+    # turns ordinary lowercase text (``akia...``) into credentials.
+    case_sensitive: bool = False
 
     def compile(self) -> Pattern[str]:
-        return re.compile(self.pattern, re.IGNORECASE | re.MULTILINE)
+        return re.compile(self.pattern, re.MULTILINE if self.case_sensitive else re.IGNORECASE | re.MULTILINE)
 
     @property
     def canonical_id(self) -> str:
@@ -152,6 +155,22 @@ WEB_PROFILE_PACKS = {
 }
 
 
+_SQL_STATEMENT = (
+    r"(?:SELECT\s[^\"'`;]{1,160}?\s(?:FROM|from)\s"
+    r"|select\s+(?:distinct\s+)?(?:\*|[\w.()*]+(?:\s*,\s*[\w.()*]+)*)\s+(?:FROM|from)\s"
+    r"|(?:INSERT\s+INTO|insert\s+into|DELETE\s+FROM|delete\s+from)\s"
+    r"|(?:UPDATE|update)\s+[\w.\[\]]+\s+(?:SET|set)\s)"
+)
+# A complete SQL statement inside one string literal, with a value spliced into
+# it. The lookbehind skips tagged templates (sql`...${x}`), which bind values.
+_SQL_INJECTION_PATTERN = (
+    rf"(?<![\w)>\]])`\s*{_SQL_STATEMENT}[^`;]{{0,400}}?\$\{{"
+    rf"|\"\s*{_SQL_STATEMENT}[^\"\n;]{{0,300}}(?:\"\s*(?:\+|\.|%(?!\w))\s*[(\w$]|\$[A-Za-z_])"
+    rf"|'\s*{_SQL_STATEMENT}[^'\n;]{{0,300}}'\s*(?:\+|\.|%(?!\w))\s*[(\w$]"
+    rf"|\b[fF][rR]?(?:\"\"\"|'''|\"|')\s*{_SQL_STATEMENT}[^;]{{0,300}}?\{{[A-Za-z_]"
+    r"|SQL syntax|mysql_fetch|PostgreSQL query failed|SQLiteException|ODBC SQL Server Driver"
+)
+
 DETECTORS = [
     Detector(
         "openai_api_key",
@@ -159,12 +178,13 @@ DETECTORS = [
         "critical",
         "OpenAI API key exposed.",
         "Rotate the OpenAI key, remove it from client/config files, and load it server-side from a secret manager.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="Anyone who scrapes the bundle, response, or repo runs inference on your bill. Costs can spike to thousands of dollars within hours, and the key fingerprints your account for follow-up abuse.",
         # Q.1 — reject dictionary-word matches like `sk-indigo-twilight-color-1`
         # (Skeleton UI class names) or `madatnlp/sk-kogptv2-kormath-causal`
         # (HuggingFace model names). Real OpenAI keys are ~5.0 bits/char.
         min_entropy=4.0,
+        case_sensitive=True,
     ),
     Detector(
         "anthropic_api_key",
@@ -172,8 +192,9 @@ DETECTORS = [
         "critical",
         "Anthropic API key exposed.",
         "Rotate the Anthropic key and move model calls behind a trusted server boundary.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="A leaked Anthropic key lets attackers spin up large Claude jobs on your bill, harvest any prompts or context they replay through it, and probe whatever tools your agent has bound to the same key.",
+        case_sensitive=True,
     ),
     Detector(
         "openrouter_api_key",
@@ -181,7 +202,8 @@ DETECTORS = [
         "critical",
         "OpenRouter API key exposed.",
         "Rotate the OpenRouter key and audit usage because this can proxy access to multiple model providers.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "gemini_api_key",
@@ -189,7 +211,8 @@ DETECTORS = [
         "critical",
         "Google Gemini/API key exposed.",
         "Rotate or restrict the Google API key, audit API usage, and keep model/provider credentials server-side.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "huggingface_token",
@@ -197,7 +220,8 @@ DETECTORS = [
         "high",
         "Hugging Face token exposed.",
         "Rotate the token, review model/dataset access, and avoid shipping provider tokens in browser bundles.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "replicate_api_key",
@@ -205,7 +229,8 @@ DETECTORS = [
         "critical",
         "Replicate API key exposed.",
         "Rotate the Replicate key and move inference calls behind a trusted server boundary.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "perplexity_api_key",
@@ -213,7 +238,8 @@ DETECTORS = [
         "critical",
         "Perplexity API key exposed.",
         "Rotate the Perplexity key and keep model-provider credentials out of client-side code.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "anyscale_api_key",
@@ -221,7 +247,8 @@ DETECTORS = [
         "critical",
         "Anyscale API key exposed.",
         "Rotate the Anyscale key and audit inference endpoint usage.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "groq_api_key",
@@ -229,7 +256,8 @@ DETECTORS = [
         "critical",
         "Groq API key exposed.",
         "Rotate the Groq key and keep inference credentials out of browser and agent config files.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "github_pat",
@@ -237,8 +265,9 @@ DETECTORS = [
         "critical",
         "GitHub token exposed.",
         "Revoke the token, review repository access, and regenerate with the smallest necessary scope.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="Attackers clone every private repo the token can read, push malicious commits or workflow files, and harvest CI secrets from workflow logs. Tokens with `repo` scope often own enough of the supply chain to backdoor downstream consumers.",
+        case_sensitive=True,
     ),
     Detector(
         "aws_access_key",
@@ -246,18 +275,20 @@ DETECTORS = [
         "high",
         "AWS access key ID exposed.",
         "Rotate the access key and prefer IAM roles or workload identity over static credentials.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="With even a guessable secret nearby, attackers enumerate S3 buckets, mint short-lived credentials via `sts:GetSessionToken`, and pivot into anything the IAM principal can reach. AKIA prefixes appear in honeypots within minutes of being public.",
+        case_sensitive=True,
     ),
     Detector(
         "aws_secret_key",
-        r"\baws.{0,30}(?:secret|access).{0,20}[\"'\s:=]+([A-Za-z0-9/+=]{40})",
+        r"\baws.{0,30}(?:secret|access).{0,20}[\"'\s:=]+(?![0-9a-f]{40}\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
         "critical",
         "AWS secret access key-like value exposed.",
         "Rotate the AWS secret, review CloudTrail activity, and use IAM roles or a secret manager instead.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         8,
         1,
+        min_entropy=4.0,
         attack_scenario="Paired with the access key ID this is full AWS API access in the principal's scope: dump RDS snapshots, spin up crypto miners on every region's compute quota, or wipe everything and demand ransom for restore.",
     ),
     Detector(
@@ -266,7 +297,7 @@ DETECTORS = [
         "critical",
         "Google service account key material exposed.",
         "Revoke the service account key, audit IAM permissions, and move service credentials to secret storage.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
     ),
     Detector(
         "firebase_server_key",
@@ -274,7 +305,8 @@ DETECTORS = [
         "high",
         "Firebase/FCM server key exposed.",
         "Rotate the Firebase key and confirm Firebase security rules prevent unauthorized access.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "stripe_secret_key",
@@ -282,8 +314,9 @@ DETECTORS = [
         "critical",
         "Stripe secret key exposed.",
         "Rotate the Stripe key and move payment operations behind server-side endpoints.",
-        ["env", "ci", "docker", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "sourcemaps", "logs", "text"],
         attack_scenario="A `sk_live_` key is direct Stripe API access: attackers refund or void any charge, create payouts to attacker-controlled bank accounts, dump customer payment metadata, and rack up fraudulent transactions before anyone notices.",
+        case_sensitive=True,
     ),
     Detector(
         "stripe_restricted_key",
@@ -291,7 +324,8 @@ DETECTORS = [
         "critical",
         "Stripe restricted key exposed.",
         "Rotate the Stripe restricted key and move payment operations to server-side endpoints.",
-        ["env", "ci", "docker", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "slack_token",
@@ -299,7 +333,8 @@ DETECTORS = [
         "critical",
         "Slack token exposed.",
         "Revoke the Slack token, review workspace app scopes, and regenerate with least privilege.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "slack_webhook",
@@ -307,7 +342,7 @@ DETECTORS = [
         "high",
         "Slack webhook URL exposed.",
         "Regenerate the webhook and keep it out of browser bundles and public config.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
     ),
     Detector(
         "gitlab_token",
@@ -315,15 +350,17 @@ DETECTORS = [
         "critical",
         "GitLab token exposed.",
         "Revoke the GitLab token, review project/group access, and regenerate with the smallest scope possible.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "npm_token",
-        r"\bnpm_[A-Za-z0-9\-_]{36}\b",
+        r"\bnpm_[A-Za-z0-9]{36}\b",
         "critical",
         "npm token exposed.",
         "Revoke the npm token and audit package publish activity.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "sendgrid_api_key",
@@ -331,7 +368,8 @@ DETECTORS = [
         "critical",
         "SendGrid API key exposed.",
         "Rotate the SendGrid key and audit mail-sending activity for abuse.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "pypi_upload_token",
@@ -339,7 +377,8 @@ DETECTORS = [
         "critical",
         "PyPI upload token exposed.",
         "Revoke the PyPI token and audit package release history.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
     ),
     Detector(
         "database_url",
@@ -347,7 +386,7 @@ DETECTORS = [
         "critical",
         "Database connection string with credentials exposed.",
         "Rotate database credentials, restrict network access, and move connection strings to server-only configuration.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="The embedded credentials grant whatever role the DB user has — typically full read of every row. Attackers pull customer PII, payment records, and password hashes for credential stuffing elsewhere; if the DB is internet-reachable it's game over.",
     ),
     Detector(
@@ -356,7 +395,7 @@ DETECTORS = [
         "critical",
         "ADO.NET / ODBC / JDBC database connection string with an embedded password.",
         "Rotate the database password, move connection strings to a server-side secret store, and never ship them in client bundles, config files, or logs.",
-        ["env", "ci", "docker", "config", "code", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "config", "code", "sourcemaps", "logs", "text"],
         validation_status="validated",
         references=(
             "https://cwe.mitre.org/data/definitions/798.html",
@@ -370,8 +409,9 @@ DETECTORS = [
         "critical",
         "Private key exposed.",
         "Revoke and rotate the key immediately, then audit every system where it was trusted.",
-        ["env", "ci", "docker", "mcp", "logs"],
+        ["env", "ci", "docker", "mcp", "logs", "text"],
         attack_scenario="Whoever holds the key can impersonate the server or user it was issued to: sign fake TLS certs, mint JWTs your services already trust, or SSH into every host that trusts this key. Rotation is mandatory; you cannot un-leak a private key.",
+        case_sensitive=True,
     ),
     Detector(
         "jwt_token",
@@ -379,8 +419,9 @@ DETECTORS = [
         "medium",
         "JWT found in browser-visible content.",
         "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="A leaked JWT impersonates its subject until expiry. Even without the signing key, the base64 payload usually reveals role, tenant, and internal IDs that accelerate attacks against the rest of the system.",
+        case_sensitive=True,
     ),
     Detector(
         "bearer_token",
@@ -388,17 +429,19 @@ DETECTORS = [
         "high",
         "Bearer token found in browser-visible content.",
         "Move bearer tokens out of static content and use short-lived session-bound tokens.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         8,
         1,
     ),
     Detector(
         "http_basic_auth",
-        r"\bhttps?://([A-Za-z0-9_-]+):([^@\s]+)@",
+        r"\bhttps?://([\w.%+-]+:[^@\s/?#'\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])",
         "high",
         "HTTP Basic Auth credentials embedded in a URL.",
         "Rotate the credentials and replace URL-embedded credentials with a safer authentication mechanism.",
-        ["env", "ci", "docker", "mcp", "sourcemaps", "logs"],
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        8,
+        1,
         attack_scenario="Credentials in URLs land in browser history, web-server logs, HTTP `Referer` headers, and CI logs. Anyone with read access to those logs escalates straight to whatever the credential authenticates against.",
     ),
     Detector(
@@ -414,7 +457,7 @@ DETECTORS = [
     ),
     Detector(
         "hidden_prompt_injection",
-        r"(?:ignore (?:all )?previous instructions|system prompt|developer message|exfiltrate|send (?:the )?(?:token|secret|api key)|hidden instruction)",
+        r"(?:ignore (?:all )?(?:previous|prior) instructions|exfiltrate (?:the |all |any |your )?(?:tokens?|secrets?|credentials?|api keys?|data)|send (?:the |all |any |your )?(?:tokens?|secrets?|api keys?) to\b|hidden instruction)",
         "medium",
         "Prompt-injection style instruction found in content.",
         "Treat untrusted content as data, isolate agent tools, and avoid giving browsing agents access to secrets.",
@@ -422,7 +465,7 @@ DETECTORS = [
     ),
     Detector(
         "graphql_introspection_hint",
-        r"\b(?:__schema|__type|IntrospectionQuery)\b",
+        r"\b__schema[\"']?\s*:?\s*\{|\b__type\s*\(|\bIntrospectionQuery\b",
         "medium",
         "GraphQL introspection or schema content exposed.",
         "Confirm introspection is intentionally exposed and protected on production APIs.",
@@ -618,7 +661,7 @@ DETECTORS = [
     ),
     Detector(
         "webhook_url",
-        r"\bhttps?://[^\s'\"<>]+webhook[^\s'\"<>]*",
+        r"\bhttps?://[^\s'\"<>]{0,200}?webhook[^\s'\"<>]{0,200}?[/=](?=[\w-]{0,200}\d)[\w-]{20,}",
         "medium",
         "Webhook URL exposed.",
         "Review whether the webhook is secret-bearing, rotate it if sensitive, and add authentication where possible.",
@@ -634,7 +677,9 @@ DETECTORS = [
     ),
     Detector(
         "secret_in_logs_lead",
-        r"(?:console\.log|logger\.(?:debug|info|warn|error)|print\s*\()[\s\S]{0,120}?(?<![a-z0-9_])(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
+        # A secret-named value passed to a log call. String literals are skipped so
+        # wording such as "token refreshed" does not count as a logged secret.
+        r"(?:console\.(?:log|debug|info|warn|error)|\blogger\.(?:debug|info|warn|error)|(?<![\w.])print)\s*\((?:(?:\"[^\"\n]*\"|'[^'\n]*'|[^\"'`\n;)]){0,180}?(?:(?:\bf(?:\"[^\"{\n]*|'[^'{\n]*)\{|`[^`$\n]*\$\{)[^\"'`\n;){}]{0,60}?)?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
         "medium",
         "Secret-in-logs lead found.",
         "Remove secrets from logs, redact sensitive fields at the logger boundary, and rotate any value that may already have been written.",
@@ -647,7 +692,7 @@ DETECTORS = [
     ),
     Detector(
         "sql_injection_lead",
-        r"(?:\b(?:SELECT|UPDATE|DELETE|INSERT)\b[\s\S]{0,160}(?:\+\s*(?:req|request|params|query|body|input|user)|\$\{[^}]+\})|(?:sql|query)\s*[:=]\s*[`'\"][\s\S]{0,120}\$\{[^}]+\}|(?:SQL syntax|mysql_fetch|PostgreSQL query failed|SQLiteException|ODBC SQL Server Driver))",
+        _SQL_INJECTION_PATTERN,
         "medium",
         "SQL injection lead found in query construction or database error output.",
         "Parameterize the query, validate the input at the boundary, and re-test the endpoint with the launch gate after the fix.",
@@ -659,10 +704,11 @@ DETECTORS = [
         "lead",
         ("https://owasp.org/www-community/attacks/SQL_Injection",),
         False,
+        case_sensitive=True,
     ),
     Detector(
         "xss_sink_lead",
-        r"(?:\b(?:innerHTML|outerHTML)\s*=\s*(?:location|window\.location|document\.URL|[\s\S]{0,80}(?:searchParams|location\.hash|message\.data|postMessage))|document\.write\s*\([\s\S]{0,120}(?:location|document\.URL|message\.data)|insertAdjacentHTML\s*\([\s\S]{0,160}(?:location|message\.data|query|hash)|dangerouslySetInnerHTML\s*=\s*\{\{)",
+        r"(?:\b(?:innerHTML|outerHTML)\s*=\s*[^;\n]{0,80}(?:searchParams|\blocation\b|document\.URL|message\.data|postMessage)|document\.write\s*\([^;\n]{0,120}(?:\blocation\b|document\.URL|message\.data)|insertAdjacentHTML\s*\([^;\n]{0,160}(?:\blocation\b|message\.data|searchParams)|dangerouslySetInnerHTML\s*=\s*\{\{\s*__html\s*:[^}\n]{0,80}(?:searchParams|\blocation\b|\bquery\b|message\.data))",
         "medium",
         "XSS lead found where untrusted input can reach an HTML sink.",
         "Render untrusted values as text, sanitize unavoidable HTML with an allowlist sanitizer, and add a regression test for the sink.",
@@ -676,7 +722,7 @@ DETECTORS = [
     ),
     Detector(
         "auth_bypass_lead",
-        r"\b(?:disable[_-]?auth|skip[_-]?auth|bypass[_-]?auth|auth[_-]?disabled|ALLOW_ALL_USERS|requireAuth\s*[:=]\s*false|isAdmin\s*[:=]\s*true|TODO:?[\s\S]{0,60}(?:auth|authorization|permission))\b",
+        r"\b(?:disable[_-]?auth|skip[_-]?auth|bypass[_-]?auth|auth[_-]?disabled|ALLOW_ALL_USERS|requireAuth\s*[:=]\s*false|TODO\b[^\n]{0,30}\b(?:add|check|enforce|implement|require|verify|validate)\b[^\n]{0,30}\b(?:auth|authentication|authorization|permissions?))\b",
         "medium",
         "Auth-bypass lead found in shipped code or config.",
         "Remove bypass flags from production paths, enforce server-side authorization, and add an auth regression test.",
@@ -691,7 +737,7 @@ DETECTORS = [
     Detector(
         "idor_direct_object_lead",
         r"(?:/(?:users?|accounts?|customers?|tenants?|organizations?|orgs?|projects?|orders?)/[0-9a-fA-F-]{6,}|(?:user|account|customer|tenant|organization|project|order)[_-]?id\s*[:=]\s*[`'\"]?\$\{?[^`'\"\s}]+)",
-        "medium",
+        "low",
         "Direct object reference lead found in a sensitive resource path or parameter.",
         "Verify object ownership on the server with tenant/user scoped queries and re-test with two throwaway users.",
         ["code", "sourcemaps", "logs"],
@@ -705,7 +751,7 @@ DETECTORS = [
     ),
     Detector(
         "missing_tenant_check_lead",
-        r"(?:TODO:?[\s\S]{0,80}(?:tenant|ownership|authorization|permission)|(?:tenant|org|organization|workspace|account)[_-]?id[\s\S]{0,80}(?:optional|nullable|skip|TODO|FIXME))",
+        r"(?:\bTODO\b[^\n]{0,80}\b(?:tenant|ownership|authorization|permission)|(?:tenant|org|organization|workspace|account)[_-]?id\b[^\n]{0,40}\b(?:skip|TODO|FIXME)\b)",
         "medium",
         "Missing tenant or ownership-check lead found.",
         "Make the tenant boundary mandatory in server-side queries and add a cross-tenant negative test.",
@@ -901,7 +947,7 @@ DETECTORS = [
     Detector(
         "client_side_admin_check",
         r"(?:is_admin|isAdmin|is_superuser|isSuperuser)\s*(?:===?\s*(?:true|!0)|!==?\s*(?:false|!1))",
-        "high",
+        "low",
         "Client-side admin/role check found. Authorization decisions in browser JS are trivially bypassable.",
         "Move all authorization checks to the server. Use Supabase RLS policies or Firebase Security Rules to enforce admin-only access.",
         ["sourcemaps", "code"],
@@ -924,7 +970,7 @@ DETECTORS = [
     ),
     Detector(
         "baas_table_reference",
-        r"\.from\(['\"]([a-z_][a-z0-9_]{1,62})['\"]\)",
+        r"(?<!\bArray)(?<!\bBuffer)(?<!\bReadable)\.from\(['\"]([a-z_][a-z0-9_]{1,62})['\"]\)",
         "info",
         "BaaS table name referenced in client bundle.",
         "Review whether this table's RLS policies are correctly configured.",
@@ -1012,7 +1058,7 @@ DETECTORS = [
     # Wave 4.4 — Write operation detection detectors
     Detector(
         "baas_insert_call",
-        r"\.(?:insert|upsert)\(",
+        r"\.from\([^)\n]{1,80}\)\s*\.(?:insert|upsert)\(",
         "info",
         "BaaS insert/upsert mutation found in client code.",
         "Verify RLS policies restrict who can write to this table.",
@@ -1023,7 +1069,7 @@ DETECTORS = [
     ),
     Detector(
         "baas_delete_call",
-        r"\.delete\(\)",
+        r"\.from\([^)\n]{1,80}\)\s*\.delete\(\)",
         "info",
         "BaaS delete mutation found in client code.",
         "Verify RLS policies restrict who can delete from this table.",
@@ -1074,7 +1120,8 @@ DETECTORS = [
     # ------------------------------------------------------------------
     Detector(
         "otp_in_response",
-        r"""(?:"otp"|"OTP"|"verification_code"|"verificationCode"|"2fa_code"|"twoFactorCode"|"sms_code"|"smsCode"|"pin_code"|"pinCode"|"one_time_password"|"mfa_code")\s*:\s*["']?(\d{4,8}|(?=[A-Za-z0-9]{4,8}\b)(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{4,8})["']?""",
+        # A six-digit "pincode" is an Indian postal code.
+        r"""(?:"otp"|"OTP"|"verification_code"|"verificationCode"|"2fa_code"|"twoFactorCode"|"sms_code"|"smsCode"|"pin_?code"(?!\s*:\s*["']?\d{6}\b)|"one_time_password"|"mfa_code")\s*:\s*["']?((?=[A-Za-z0-9]*\d)[A-Za-z0-9]{4,8})\b["']?""",
         "critical",
         "OTP or verification code found in API response body. Server sends the code to the client instead of validating server-side.",
         "Move OTP validation server-side. The server should verify the code, never send it to the client. This enables client-side OTP bypass.",

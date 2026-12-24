@@ -10,7 +10,7 @@ import keyleak.fingerprints as fingerprints_module
 from keyleak.access_control import compare_access_control_urls
 from keyleak.cli import _scan_request_payload
 from keyleak.diff import diff_reports
-from keyleak.extension_bundle import extension_pattern_payload, extension_patterns_js
+from keyleak.extension_bundle import extension_info_js, extension_pattern_payload, extension_patterns_js
 from keyleak.fingerprints import finding_fingerprint
 from keyleak.local_scanner import _is_generated_file, scan_file, scan_path, scan_text
 from keyleak.detectors import DETECTORS, DETECTOR_PACKS, HEATMAP_ROWS, detectors_for_packs, normalize_packs
@@ -854,6 +854,9 @@ secrets_db = SecretsPatternsDB()
         self.assertNotIn("mcp_config_secret", bundle)
         self.assertNotIn("sql_injection_lead", bundle)
         self.assertIn("openai_api_key", bundle)
+        for name, rendered in (("patterns.js", bundle), ("detector-info.js", extension_info_js())):
+            self.assertEqual(Path("extension/lib", name).read_text(encoding="utf-8"), rendered,
+                             "Run python3 scripts/generate_extension_patterns.py")
 
     def test_generated_extension_detector_metadata_is_skipped_by_local_scan(self):
         self.assertTrue(_is_generated_file(Path("extension/lib/detector-info.js")))

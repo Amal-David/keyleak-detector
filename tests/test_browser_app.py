@@ -24,7 +24,7 @@ from scripts.build_browser_app import build_browser_app
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CANARY = "sk-proj-" + "a" * 24
+CANARY = "sk-proj-" + "a1B2c3D4e5F6g7H8j9K0m2N4"
 INPUT_TEXT = f'const apiKey = "{CANARY}";\n'
 
 

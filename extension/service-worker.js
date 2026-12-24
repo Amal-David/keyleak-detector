@@ -220,7 +220,9 @@ function emptyTabData(pageUrl = '') {
   return data;
 }
 
-async function readTabData(tabId, pageUrl = '') {
+async function readTabData(tabId, ownerUrl = '') {
+  // A report is about the page in the tab, not an iframe that sent this data.
+  const pageUrl = topLevelUrls.get(tabId) || ownerUrl;
   if (!Number.isInteger(tabId) || tabId < 0) {
     return emptyTabData(pageUrl);
   }
@@ -236,6 +238,9 @@ async function readTabData(tabId, pageUrl = '') {
   if (JSON.stringify(data) !== JSON.stringify(storedData)) {
     await storageSet({ [storageKey(tabId)]: data });
   }
+  // Scans of one page finish together. The first to read owns the shared copy;
+  // a second copy would overwrite its findings.
+  if (tabCache.has(tabId)) return tabCache.get(tabId);
   data.stats = cloneStats(data.stats);
   data.findings = (data.findings || []).map(finding => normalizeFinding(finding));
   data.url = pageUrl || data.url || '';
@@ -292,7 +297,6 @@ async function addFindings(tabId, newFindings, pageUrl = '', expectedEpoch = act
   const settings = await readSettings();
   if (activityEpochs.current(tabId) !== expectedEpoch) return data;
   const suppressedIds = new Set(settings.suppressed_ids || []);
-  if (pageUrl) data.url = pageUrl;
 
   const existing = new Map(data.findings.map((finding, index) => [finding.id, index]));
   for (const rawFinding of newFindings) {
@@ -332,14 +336,7 @@ async function suppressFinding(tabId, findingId) {
 
 function isTextContent(contentType) {
   if (!contentType) return true;
-  const type = contentType.toLowerCase();
-  return type.includes('text/')
-    || type.includes('application/json')
-    || type.includes('application/javascript')
-    || type.includes('application/xml')
-    || type.includes('application/x-javascript')
-    || type.includes('application/x-www-form-urlencoded')
-    || type.includes('source-map');
+  return /^\s*text\/|[/+.-](?:x-)?(?:nd)?(?:json|xml|javascript|ecmascript)\b|x-www-form-urlencoded/i.test(contentType) || contentType.includes('source-map');
 }
 
 function resolveUrl(url, baseUrl) {
@@ -404,6 +401,7 @@ async function fetchAndAnalyzeRemote(tabId, { url, source, pageUrl, captureType 
   else data.stats.externalScripts += 1;
 
   const findings = analyzeContent(body, source || resolvedUrl, {
+    pageUrl,
     url: resolvedUrl,
     status: response.status,
     contentType,
@@ -553,10 +551,11 @@ async function handleAnalyzeIntercepted(tabId, data = {}, expectedEpoch = activi
         : [];
     findings.push(...convexFindings);
   }
-  findings.push(...analyzeUrl(url, { url, status, contentType, capture_type: 'url' }));
-  if (headers) findings.push(...analyzeHeaders(headers, 'Response Header', { url, status, contentType, capture_type: 'header' }));
+  findings.push(...analyzeUrl(url, { pageUrl, url, status, contentType, capture_type: 'url' }));
+  if (headers) findings.push(...analyzeHeaders(headers, 'Response Header', { pageUrl, url, status, contentType, capture_type: 'header' }));
   if (body) {
     findings.push(...analyzeContent(body, source ? `${source} Body` : 'Response Body', {
+      pageUrl,
       url,
       status,
       contentType,
@@ -605,6 +604,7 @@ async function handleAnalyzeContent(tabId, data = {}, expectedEpoch = activityEp
   }
 
   const findings = analyzeContent(content, source, {
+    pageUrl,
     url,
     status,
     contentType,
@@ -779,6 +779,7 @@ async function handleMessage(message, sender) {
       return { ok: true, skipped: true, reason: 'origin_paused' };
     }
     const findings = analyzeContent(data.body || '', data.source || data.url || 'DevTools Network Body', {
+      pageUrl: data.pageUrl,
       url: data.url,
       status: data.status,
       contentType: data.contentType,
@@ -823,6 +824,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     const pageOwner = details.documentUrl || details.initiator;
     const tabId = details.tabId;
     if (!normalizeOrigin(pageOwner)) return;
+    // A navigation's owner is the page with the link; the data belongs to the target.
+    const scannedPage = details.type === 'main_frame' ? details.url : pageOwner;
     const expectedEpoch = activityEpochs.current(tabId);
     const topLevelUrl = await topLevelUrlForTab(tabId);
     if (await activityIsPaused(tabId, expectedEpoch, pageOwner, topLevelUrl)) return;
@@ -836,8 +839,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
         if (activityEpochs.current(tabId) !== expectedEpoch) return;
         const headers = details.requestHeaders.map(h => ({ name: h.name, value: h.value || '' }));
         const findings = [
-          ...analyzeHeaders(headers, 'Request Header', { url: details.url, capture_type: 'header' }),
-          ...analyzeUrl(details.url, { url: details.url, capture_type: 'url' }),
+          ...analyzeHeaders(headers, 'Request Header', { pageUrl: scannedPage, url: details.url, capture_type: 'header' }),
+          ...analyzeUrl(details.url, { pageUrl: scannedPage, url: details.url, capture_type: 'url' }),
         ];
 
         // BaaS detection from outgoing request headers
@@ -863,12 +866,15 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (!Number.isInteger(details.tabId) || details.tabId < 0 || !details.responseHeaders) return;
     const pageOwner = details.documentUrl || details.initiator;
     if (!normalizeOrigin(pageOwner)) return;
+    // A navigation's owner is the page with the link; the data belongs to the target.
+    const scannedPage = details.type === 'main_frame' ? details.url : pageOwner;
     const expectedEpoch = activityEpochs.current(details.tabId);
     const topLevelUrl = await topLevelUrlForTab(details.tabId);
     if (await activityIsPaused(details.tabId, expectedEpoch, pageOwner, topLevelUrl)) return;
     rememberTabOrigins(details.tabId, pageOwner, topLevelUrl);
     const headers = details.responseHeaders.map(h => ({ name: h.name, value: h.value || '' }));
     const findings = analyzeHeaders(headers, 'Response Header', {
+      pageUrl: scannedPage,
       url: details.url,
       status: details.statusCode,
       capture_type: 'header',

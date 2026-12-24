@@ -14,6 +14,7 @@ from keyleak.browser_scanner import (
     CDP_MAX_BODY_BYTES,
     _CdpNetworkCapture,
     _decode_cdp_body,
+    evaluate_findings_payload,
     _is_text_mime,
 )
 from keyleak.redaction import stable_id
@@ -105,6 +106,30 @@ class CdpNetworkCaptureTests(unittest.TestCase):
             ),
         )
         self.assertNotIn("1", capture.requests)
+
+    def test_unreadable_response_body_is_counted_unless_it_cannot_have_one(self):
+        for method, status, expected in (("GET", 200, 1), ("POST", 201, 1), ("PUT", 200, 1), ("GET", 204, 0),
+                                         ("GET", 302, 0), ("HEAD", 200, 0)):
+            with self.subTest(method=method, status=status):
+                cdp = FakeCdpSession()
+                capture = _CdpNetworkCapture(cdp, "https://app.example.test/", b"0" * 32)
+                capture.start()
+                url = "https://app.example.test/api"
+                cdp.emit("Network.requestWillBeSent", {"requestId": "1", "request": {"url": url, "method": method}})
+                cdp.emit("Network.responseReceived", {
+                    "requestId": "1", "response": {"url": url, "status": status, "mimeType": "application/json"},
+                })
+                cdp.send = mock.Mock(side_effect=RuntimeError("No data found"))
+                cdp.emit("Network.loadingFinished", {"requestId": "1"})
+                self.assertEqual(capture.unread_bodies, expected)
+
+    def test_firebase_config_in_storage_keeps_its_finding(self):
+        key = "AI" + "za" + "SyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q"
+        config = f'{{apiKey: "{key}", authDomain: "acme.firebaseapp.com"}}'
+        entry = {"detector_id": "baas.firebase_client_config", "type": "firebase_client_config", "severity": "medium",
+                 "source": "localStorage:cfg", "value": f'apiKey: "{key}"', "context": config}
+        report = evaluate_findings_payload([entry], "https://app.example.test/")
+        self.assertEqual([f.detector_id for f in report.findings], ["baas.firebase_client_config"])
 
     def test_request_body_and_console_output_are_scanned(self):
         cdp = FakeCdpSession()
@@ -204,8 +229,31 @@ class CdpNetworkCaptureTests(unittest.TestCase):
         self.assertNotIn("failed-1", capture.requests)
 
 
+_PAGES = {
+    "/forbidden": (403, "text/html", b"<title>Access denied</title>"),
+    "/inline": (200, "text/html", f'<script>var key = "{FETCH_ONLY_SECRET}";</script>'.encode()),
+    "/storage": (200, "text/html", (
+        f'<script>localStorage.setItem("keys", "{SECRET} {FETCH_ONLY_SECRET}");</script>'
+    ).encode()),
+    "/long-key": (200, "text/html", (
+        "<script>localStorage.setItem('k', '-----BEGIN RSA PRIV' + 'ATE KEY-----' + 'Ab3d'.repeat(1700)"
+        " + '-----END RSA PRIV' + 'ATE KEY-----')</script>"
+    ).encode()),
+    "/bundle": (200, "text/html", b'<script src="/bundle.js"></script>'),
+    "/bundle.js": (200, "text/javascript", b"/*" + b"x " * 1_500_000 + b'*/ var key = "' + FETCH_ONLY_SECRET.encode() + b'";'),
+}
+
+
 class _CdpFixtureHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path in _PAGES:
+            status, content_type, body = _PAGES[self.path]
+            self.send_response(status)
+            self.send_header("content-type", content_type)
+            self.send_header("content-length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/config":
             body = json.dumps({"api_key": FETCH_ONLY_SECRET}).encode("utf-8")
             self.send_response(200)
@@ -242,15 +290,46 @@ class _CdpFixtureHandler(BaseHTTPRequestHandler):
 @unittest.skipUnless(HAS_PLAYWRIGHT, "Playwright not installed; live CDP integration skipped.")
 class BrowserCdpIntegrationTests(unittest.TestCase):
     def test_browser_scan_captures_fetch_response_body_via_cdp(self):
+        report = self._scan("/")
+        matching = [
+            finding for finding in report.findings
+            if finding.detector_id == "leak.openai_api_key"
+            and finding.source.startswith("CDP Response Body:")
+        ]
+        self.assertTrue(matching, "expected CDP response body to surface the fetch-only key")
+        payload = json.dumps(report.to_dict())
+        self.assertNotIn(FETCH_ONLY_SECRET, payload)
+
+    def test_error_page_is_not_reported_as_safe(self):
+        report = self._scan("/forbidden")
+        self.assertEqual(report.verdict["status"], "REVIEW")
+        self.assertIn("HTTP 403", " ".join(report.extra["coverage"]["reasons"]))
+
+    def test_key_in_a_large_bundle_is_found(self):
+        self.assertEqual(self._scan("/bundle").verdict["status"], "BLOCK_SHIP")
+
+    def test_inline_key_is_reported_once(self):
+        found = [f for f in self._scan("/inline").findings if f.detector_id == "leak.openai_api_key"]
+        self.assertEqual(len(found), 1)
+
+    def test_every_key_in_one_storage_value_is_reported(self):
+        found = [f for f in self._scan("/storage").findings if f.source.startswith("localStorage")]
+        self.assertEqual(len(found), 2)
+
+    def test_long_private_key_in_storage_is_reported(self):
+        found = [f.detector_id for f in self._scan("/long-key").findings]
+        self.assertIn("leak.private_key", found)
+
+    def _scan(self, path):
         from keyleak.browser_scanner import run_browser_scan
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), _CdpFixtureHandler)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            url = f"http://127.0.0.1:{server.server_port}/"
+            url = f"http://127.0.0.1:{server.server_port}{path}"
             try:
-                report = run_browser_scan(
+                return run_browser_scan(
                     url, scan_budget_seconds=5, target_guard=lambda _host: None,
                 )
             except Exception as exc:
@@ -262,15 +341,6 @@ class BrowserCdpIntegrationTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
-
-        matching = [
-            finding for finding in report.findings
-            if finding.detector_id == "leak.openai_api_key"
-            and finding.source.startswith("CDP Response Body:")
-        ]
-        self.assertTrue(matching, "expected CDP response body to surface the fetch-only key")
-        payload = json.dumps(report.to_dict())
-        self.assertNotIn(FETCH_ONLY_SECRET, payload)
 
 
 if __name__ == "__main__":

@@ -50,24 +50,56 @@ const PLACEHOLDER_PATTERNS = [
   /\b(?:example|sample|dummy|placeholder)[_-](?:key|secret|token|password)\b/i,
 ];
 
+const PLACEHOLDER_WORDS = ['example', 'placeholder', 'changeme', 'dummy', 'fake'];
+const MAX_VALUE_LENGTH = 4096;
+
+function shannonEntropy(value) {
+  const counts = new Map();
+  for (const char of value) counts.set(char, (counts.get(char) || 0) + 1);
+  let entropy = 0;
+  for (const count of counts.values()) {
+    const share = count / value.length;
+    entropy -= share * Math.log2(share);
+  }
+  return entropy;
+}
+
+// Mirrors the last two rules of _is_placeholder in keyleak/local_scanner.py.
+function isDocumentationValue(lower) {
+  if (PLACEHOLDER_WORDS.some(word => lower.includes(word) && lower.length - word.length < 20)) return true;
+  const counts = new Map();
+  const alnum = lower.replace(/[^a-z0-9]/g, '');
+  for (const char of alnum) counts.set(char, (counts.get(char) || 0) + 1);
+  return alnum.length >= 8 && Math.max(...counts.values()) / alnum.length >= 0.5;
+}
+
 /**
  * Check if a matched value is likely a false positive.
  * @param {string} value - The matched secret value
+ * @param {Object} detector - The pattern entry that matched
  * @returns {boolean} true if false positive
  */
-export function isFalsePositive(value) {
+export function isFalsePositive(value, { severity = '', min_match_length = 0, min_entropy = 0, provider_token = false } = {}) {
   if (!value || typeof value !== 'string') return true;
   value = value.trim();
-  if (value.length < 10 || value.length > 1000) return true;
+  // Short values are mostly minified code, unless the pattern itself is specific.
+  const minLength = severity === 'critical' ? min_match_length : Math.max(min_match_length, 10);
+  if (value.length < minLength || value.length > MAX_VALUE_LENGTH) return true;
 
   const lower = value.toLowerCase();
 
   // Known false positive values — only match if the value IS the false positive
   // (not just contains it as a substring, which would catch real keys like AKIA...1234567890...)
   if (FALSE_POSITIVE_VALUES.has(lower)) return true;
+  if (isDocumentationValue(lower)) return true;
+  if (min_entropy && shannonEntropy(value) < min_entropy) return true;
 
-  // Too few unique characters
-  if (/^\d+$/.test(value) || /^[a-zA-Z]+$/.test(value)) {
+  // A provider's key format is proof enough: the rules below judge the shape of
+  // free text and would drop, for example, any random key that contains "atob".
+  if (provider_token) return false;
+
+  // Too few unique characters. One-time codes are shorter than this can judge.
+  if (value.length >= 10 && (/^\d+$/.test(value) || /^[a-zA-Z]+$/.test(value))) {
     if (new Set(value).size < 5) return true;
   }
 
@@ -147,7 +179,6 @@ const VENDOR_SCRIPT_DOMAINS = [
   'googletagmanager.com',
   'googleapis.com',
   'gstatic.com',
-  'google.com/maps',
   'maps.google.com',
   'posthog.com',
   'cdn.segment.com',
@@ -196,7 +227,6 @@ const VENDOR_SCRIPT_DOMAINS = [
   'jspm.dev',
   'deno.land',
   // Framework-specific CDNs
-  'ajax.googleapis.com/ajax/libs',
   'code.jquery.com',
   'cdn.tailwindcss.com',
   'cdn.shopify.com',
@@ -224,11 +254,10 @@ const VENDOR_SCRIPT_DOMAINS = [
   'platform.instagram.com',
   'connect.facebook.net',
   'apis.google.com',
-  'www.youtube.com/iframe_api',
+  'www.youtube.com',
   'player.vimeo.com',
   'fast.wistia.com',
   // CMS / site builder
-  'cdn.shopify.com/s',
   'assets.squarespace.com',
   'static.parastorage.com',
   'static.wixstatic.com',
@@ -240,17 +269,26 @@ const VENDOR_SCRIPT_DOMAINS = [
   'cdn.onetrust.com',
 ];
 
-/**
- * Check if a finding source is a known third-party vendor script.
- * Keys found in vendor CDN scripts are the vendor's own internal keys
- * (e.g., Google's AIza key in analytics.js), not user-leaked secrets.
- * @param {string} source - The source URL or description
- * @returns {boolean} true if from a vendor script
- */
+// Hosts where anyone can publish: a page or bundle here is the user's own, even
+// when the parent domain belongs to a provider in the lists below.
+const TENANT_HOSTS = ['storage.googleapis.com', 'firebasestorage.googleapis.com'];
+
+export function hostOf(url) {
+  try {
+    return new URL(url).hostname.toLowerCase();
+  } catch (_error) {
+    return '';
+  }
+}
+
+function hostIn(host, domains) {
+  return domains.some(domain => host === domain || host.endsWith(`.${domain}`));
+}
+
 // Infrastructure response headers whose values look like secrets but aren't.
 // CloudFront x-amz-cf-id often starts with HF_ (matches HuggingFace regex),
 // cf-ray contains hex tokens, x-request-id contains UUIDs, etc.
-const INFRA_HEADER_PATTERNS = [
+const INFRA_HEADERS = new Set([
   'x-amz-cf-id', 'x-amz-cf-pop', 'x-amz-request-id', 'x-amz-id-2',
   'x-cache', 'x-served-by', 'x-timer', 'x-request-id', 'x-trace-id',
   'x-cloud-trace-context', 'x-b3-traceid', 'x-b3-spanid',
@@ -261,24 +299,15 @@ const INFRA_HEADER_PATTERNS = [
   'nel', 'report-to', 'reporting-endpoints',
   'x-nf-request-id',
   'etag', 'x-correlation-id',
-];
+]);
 
-/**
- * Check if a finding source is an infrastructure response header.
- * Values from these headers (trace IDs, cache keys, CDN identifiers)
- * often match secret patterns but are not credentials.
- * @param {string} source - The source label (e.g., "Response Header (x-amz-cf-id)")
- * @returns {boolean}
- */
-/**
- * Check if a finding is from the user's own Authorization request header.
- * Bearer/JWT tokens in outgoing Authorization headers are the user's own
- * session tokens — they're supposed to be there, not leaked secrets.
- */
-export function isOwnAuthHeader(source) {
-  if (!source) return false;
-  const s = String(source).toLowerCase();
-  return s.includes('request header') && (s.includes('authorization') || s.includes('cookie'));
+function headerName(source) {
+  return /header \(([^)]+)\)$/i.exec(String(source || ''))?.[1].toLowerCase() || '';
+}
+
+/** Headers that normally carry the visitor's own session. */
+export function isSessionHeader(source) {
+  return ['authorization', 'proxy-authorization', 'cookie', 'set-cookie'].includes(headerName(source));
 }
 
 /**
@@ -291,25 +320,24 @@ export function isOwnAuthHeader(source) {
 // credentials used internally — not third-party leaks.
 const FIRST_PARTY_DOMAINS = [
   // Google
-  'google.com', 'google.co.', 'google.de', 'google.fr', 'google.co.uk',
-  'google.ca', 'google.com.au', 'google.co.jp', 'google.co.in',
-  'googleapis.com', 'gstatic.com', 'googlevideo.com', 'googleusercontent.com',
+  'google.com',
+  'googleapis.com', 'gstatic.com', 'googlevideo.com',
   'youtube.com', 'youtu.be', 'ytimg.com', 'yt.be',
   'gmail.com', 'googlemail.com', 'inbox.google.com',
   'google-analytics.com', 'googletagmanager.com', 'googlesyndication.com',
   'googleadservices.com', 'doubleclick.net', 'google.cloud',
-  'firebase.google.com', 'firebaseio.com', 'firebaseapp.com',
+  'firebase.google.com',
   'chromium.org', 'android.com', 'withgoogle.com', 'googleblog.com',
   'googledomains.com', 'registry.google', 'abc.xyz',
-  'waze.com', 'blogger.com', 'blogspot.com',
+  'waze.com', 'blogger.com',
 
   // Microsoft / Azure
   'microsoft.com', 'microsoftonline.com', 'live.com', 'outlook.com',
   'office.com', 'office365.com', 'sharepoint.com', 'onedrive.com',
-  'azure.com', 'azure.net', 'azurewebsites.net', 'azure-api.net',
-  'windows.net', 'windowsazure.com', 'msftauth.net', 'msauth.net',
+  'azure.com', 'azure.net',
+  'windowsazure.com', 'msftauth.net', 'msauth.net',
   'bing.com', 'msn.com', 'skype.com', 'teams.microsoft.com',
-  'visualstudio.com', 'dev.azure.com', 'github.com', 'github.io',
+  'visualstudio.com', 'dev.azure.com', 'github.com',
   'npmjs.com', 'npmjs.org', 'linkedin.com', 'linkedin.cn',
   'xbox.com', 'minecraft.net', 'mojang.com',
   'copilot.microsoft.com', 'oai.azure.com',
@@ -317,8 +345,7 @@ const FIRST_PARTY_DOMAINS = [
 
   // Amazon / AWS
   'amazon.com', 'amazon.co.uk', 'amazon.de', 'amazon.co.jp', 'amazon.in',
-  'amazonaws.com', 'aws.amazon.com', 'console.aws.amazon.com',
-  'cloudfront.net', 'elasticbeanstalk.com',
+  'aws.amazon.com', 'console.aws.amazon.com',
   'awsstatic.com', 'awsapps.com',
   'twitch.tv', 'twitchcdn.net', 'audible.com', 'alexa.com',
   'primevideo.com', 'aboutamazon.com',
@@ -347,22 +374,21 @@ const FIRST_PARTY_DOMAINS = [
   'dashboard.stripe.com', 'js.stripe.com',
 
   // Cloudflare
-  'cloudflare.com', 'cloudflareinsights.com', 'cloudflareworkers.com',
+  'cloudflare.com', 'cloudflareinsights.com',
   'cloudflarestream.com', 'cloudflare-dns.com',
   'dash.cloudflare.com', 'one.dash.cloudflare.com',
-  'workers.dev', 'pages.dev',
 
   // Vercel / Next.js
-  'vercel.com', 'vercel.app', 'nextjs.org', 'now.sh',
+  'vercel.com', 'nextjs.org',
 
   // Netlify
-  'netlify.com', 'netlify.app', 'netlifyglobal.com',
+  'netlify.com', 'netlifyglobal.com',
 
   // Supabase
-  'supabase.com', 'supabase.co', 'supabase.io',
+  'supabase.com', 'supabase.io',
 
   // Firebase (standalone)
-  'firebase.com', 'firebaseio.com', 'appspot.com',
+  'firebase.com',
 
   // Datadog / Monitoring
   'datadoghq.com', 'datadoghq.eu', 'ddog-gov.com',
@@ -376,7 +402,7 @@ const FIRST_PARTY_DOMAINS = [
 
   // Salesforce
   'salesforce.com', 'force.com', 'sfdc.net', 'lightning.force.com',
-  'heroku.com', 'herokuapp.com',
+  'heroku.com',
 
   // Twilio / SendGrid
   'twilio.com', 'sendgrid.com', 'sendgrid.net',
@@ -388,19 +414,19 @@ const FIRST_PARTY_DOMAINS = [
   'hubspot.com', 'hubapi.com', 'hs-analytics.net', 'hsforms.net',
 
   // Notion
-  'notion.so', 'notion.site', 'notion-static.com',
+  'notion.so', 'notion-static.com',
 
   // Figma
   'figma.com', 'figmacdn.com',
 
   // GitLab
-  'gitlab.com', 'gitlab.io',
+  'gitlab.com',
 
   // DigitalOcean
-  'digitalocean.com', 'digitaloceanspaces.com',
+  'digitalocean.com',
 
   // MongoDB
-  'mongodb.com', 'mongodb.net',
+  'mongodb.com',
 
   // Redis
   'redis.io', 'redis.com', 'redislabs.com',
@@ -438,7 +464,6 @@ const FIRST_PARTY_DOMAINS = [
   'vercel.com',
   'render.com',
   'fly.io',
-  'railway.app',
   'deno.com', 'deno.land',
   'bun.sh',
   'docker.com', 'docker.io',
@@ -468,146 +493,66 @@ const FIRST_PARTY_DOMAINS = [
   'simpleanalytics.com',
 ];
 
+const GOOGLE_COUNTRY_HOST = /(?:^|\.)google\.(?:com?\.)?[a-z]{2,3}$/;
+
 /**
- * Check if the user is browsing a first-party domain where findings
- * should be suppressed. A provider's own keys on their own pages are
+ * Check if a URL belongs to a provider whose own keys on its own pages are
  * not leaked credentials.
  */
-export function isFirstPartyDomain(pageUrl) {
-  if (!pageUrl) return false;
-  const lower = String(pageUrl).toLowerCase();
-  return FIRST_PARTY_DOMAINS.some(d => lower.includes(d));
+export function isFirstPartyDomain(url) {
+  const host = hostOf(url);
+  return Boolean(host) && !hostIn(host, TENANT_HOSTS)
+    && (GOOGLE_COUNTRY_HOST.test(host) || hostIn(host, FIRST_PARTY_DOMAINS));
 }
 
 export function isBrowserServiceToken(source) {
-  if (!source) return false;
-  const s = String(source).toLowerCase();
-  return s.includes('translate') ||
-         s.includes('microsofttranslator') ||
-         s.includes('cognitiveservices') ||
-         s.includes('_grecaptcha') ||
-         s.includes('firebaseinstallations') ||
-         s.includes('firebase:authuser') ||
-         s.includes('__clerk') ||
-         s.includes('auth0') ||
-         s.includes('supabase.auth.token');
+  const s = String(source || '').toLowerCase();
+  return s.startsWith('browser storage')
+    && ['translate', 'cognitiveservices', '_grecaptcha', 'firebaseinstallations', 'firebase:authuser',
+      '__clerk', 'auth0', 'supabase.auth.token'].some(name => s.includes(name));
 }
 
 export function isInfraHeader(source) {
-  if (!source || typeof source !== 'string') return false;
-  const lower = source.toLowerCase();
-  if (!lower.includes('header')) return false;
-  return INFRA_HEADER_PATTERNS.some(h => lower.includes(h));
+  return INFRA_HEADERS.has(headerName(source));
 }
-
-export function isVendorScript(source) {
-  if (!source || typeof source !== 'string') return false;
-  const lower = source.toLowerCase();
-  return VENDOR_SCRIPT_DOMAINS.some(domain => lower.includes(domain));
-}
-
-// Cloud storage signed/pre-signed URL patterns.
-// These embed credentials or tokens in the URL for time-limited, scoped
-// access to a single object.  They are designed to be shared publicly
-// (in meta tags, image src, API responses) and are NOT leaked secrets.
-const CLOUD_STORAGE_SIGNED_URL_MARKERS = [
-  // AWS S3 / CloudFront pre-signed URLs
-  'x-amz-credential',
-  'x-amz-signature',
-  'x-amz-date',
-  'x-amz-expires',
-  'x-amz-security-token',
-  'x-amz-algorithm',
-  'amazonaws.com',
-  '.s3.',
-  's3-',
-  'cloudfront.net',
-
-  // Google Cloud Storage signed URLs
-  'x-goog-credential',
-  'x-goog-signature',
-  'x-goog-date',
-  'x-goog-expires',
-  'x-goog-algorithm',
-  'storage.googleapis.com',
-  'storage.cloud.google.com',
-
-  // Azure Blob Storage SAS tokens
-  'blob.core.windows.net',
-  'blob.storage.azure.net',
-
-  // Cloudflare R2 (uses S3-compatible signed URLs)
-  'r2.dev',
-  'r2.cloudflarestorage.com',
-
-  // DigitalOcean Spaces (S3-compatible)
-  'digitaloceanspaces.com',
-
-  // Backblaze B2
-  'backblazeb2.com',
-  'f000.backblazeb2.com',
-
-  // Wasabi
-  'wasabisys.com',
-
-  // Supabase Storage
-  'supabase.co/storage',
-
-  // Firebase Storage
-  'firebasestorage.googleapis.com',
-
-  // Vercel Blob
-  'vercel-storage.com',
-  'blob.vercel-storage.com',
-
-  // Uploadthing / other upload services
-  'uploadthing.com',
-  'utfs.io',
-];
-
-// Patterns in the source label that indicate cloud storage / CDN context
-const CLOUD_STORAGE_SOURCE_PATTERNS = [
-  'meta tag',
-  'presigned',
-  'signed url',
-  'og:image',
-  'twitter:image',
-];
 
 /**
- * Check if a finding is from a cloud storage signed/pre-signed URL.
- * Covers AWS S3, GCS, Azure Blob, Cloudflare R2, DigitalOcean Spaces,
- * Backblaze B2, Wasabi, Supabase Storage, Firebase Storage, and Vercel Blob.
- * @param {string} value - The matched secret value
- * @param {string} source - Where it was found (source label)
- * @param {string} content - The full text being scanned
- * @returns {boolean} true if from a cloud storage signed URL context
+ * Check if a script URL is a known third-party vendor's. Keys in vendor CDN
+ * scripts are the vendor's own, not user-leaked secrets.
  */
-export function isCloudStorageSignedUrl(value, source, content) {
-  const s = String(source || '').toLowerCase();
-  const c = String(content || '').toLowerCase();
-
-  // Check source label
-  for (const pattern of CLOUD_STORAGE_SOURCE_PATTERNS) {
-    if (s.includes(pattern)) return true;
-  }
-
-  // Check content and source for any cloud storage marker
-  for (const marker of CLOUD_STORAGE_SIGNED_URL_MARKERS) {
-    if (c.includes(marker) || s.includes(marker)) return true;
-  }
-
-  return false;
+export function isVendorScript(url) {
+  const host = hostOf(url);
+  // jsDelivr's /gh/ paths serve any GitHub repository.
+  if (host === 'cdn.jsdelivr.net' && new URL(url).pathname.startsWith('/gh/')) return false;
+  return Boolean(host) && !hostIn(host, TENANT_HOSTS) && hostIn(host, VENDOR_SCRIPT_DOMAINS);
 }
 
-// Azure SAS token patterns — sv=, sig=, se=, sp= in query strings
-const AZURE_SAS_RE = /[?&](?:sv|sig|se|sp|spr|srt)=/i;
+// Signed storage links (S3, GCS, Azure SAS, CloudFront and compatible services)
+// carry a time-limited credential for one object and are meant to be shared.
+// Only the signing parameters are: a key in another parameter is a leak.
+const SIGNING_PARAMETER = /(?:[?&;]|u0026)(?:x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|awsaccesskeyid|googleaccessid|key-pair-id|signature|sig)=[^&;\s"'`<>\\]*$/i;
 
-/**
- * Check if a finding is from an Azure SAS token URL.
- * @param {string} content - The full text being scanned
- * @returns {boolean}
- */
-export function isAzureSasToken(content) {
-  return AZURE_SAS_RE.test(String(content || ''));
+/** Check if the match at `index` sits in a signing parameter of a URL. */
+export function isSigningParameter(content, index) {
+  return SIGNING_PARAMETER.test(content.slice(Math.max(0, index - 2048), index));
+}
+
+// Mirrors _is_placeholder_url_login and _is_local_dev_url in keyleak/local_scanner.py.
+const LOCAL_URL = /:\/\/(?:[^@/\s]+@)?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal|[a-z0-9-]+\.(?:local|test|localhost|lan|invalid))(?::\d+)?(?:[/?#]|$)/i;
+const URL_LOGIN = /:\/\/([^:@/\s]*):([^@\s]+)@([a-z0-9.-]+|\[[0-9a-f:.]+\])/i;
+const TEMPLATED_PASSWORD = /\$\{|\$\(|\{\{|^\$\w+$|^\{.*\}$|^<.*>$|^%\w+%?$|^\*+$|^\[.*\]$|^\.{3,}$/;
+const DOCUMENTATION_HOST = /(?:^|\.)example(?:\.(?:com|org|net))?$/i;
+const DEFAULT_PASSWORDS = new Set([
+  'postgres', 'postgresql', 'root', 'password', 'pass', 'passwd', 'changeme', 'change-me', 'dev', 'test',
+  'testing', 'admin', 'default', 'secret', 'example', 'placeholder', 'token',
+]);
+
+export function isPlaceholderUrl(text) {
+  if (LOCAL_URL.test(text)) return true;
+  const login = URL_LOGIN.exec(text);
+  if (!login) return false;
+  const [, user, password, host] = login;
+  return LOCAL_URL.test(login[0]) || DOCUMENTATION_HOST.test(host) || TEMPLATED_PASSWORD.test(password)
+    || DEFAULT_PASSWORDS.has(password.toLowerCase()) || user.toLowerCase() === password.toLowerCase()
+    || isDocumentationValue(password.toLowerCase());
 }

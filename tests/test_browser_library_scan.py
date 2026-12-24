@@ -23,10 +23,13 @@ class BrowserLibraryScanTests(unittest.TestCase):
         context = mock.MagicMock()
         context.new_page.return_value = page
         page.context = context
-        page.goto.side_effect = lambda *_args, **_kwargs: [
-            next(call.args[1] for call in context.new_cdp_session.return_value.on.call_args_list
-                 if call.args[0] == "Fetch.requestPaused")(route) for route in routes
-        ]
+        def goto(*_args, **_kwargs):
+            for route in routes:
+                next(call.args[1] for call in context.new_cdp_session.return_value.on.call_args_list
+                     if call.args[0] == "Fetch.requestPaused")(route)
+            return mock.MagicMock(ok=True)
+
+        page.goto.side_effect = goto
         browser = mock.MagicMock()
         browser.new_context.return_value = context
         p = mock.MagicMock()

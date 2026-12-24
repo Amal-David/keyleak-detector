@@ -28,7 +28,7 @@ import os
 import re
 from pathlib import Path
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse, urlunparse
 
 from .detectors import detectors_for_packs, find_detector, normalize_packs
@@ -40,7 +40,7 @@ from .redaction import new_run_salt, redact_url, redact_value, stable_id
 from .fingerprints import finding_fingerprint
 from .reporting import build_report
 from .auth_state import scoped_auth_state
-from .browser_transport import denied_browser_proxy, install_guarded_routes
+from .browser_transport import MAX_RESPONSE_BYTES, denied_browser_proxy, install_guarded_routes
 from .net_guard import guarded_request
 
 
@@ -229,8 +229,8 @@ _RUN_ANALYZER_SCRIPT = """async () => {
   }
   return findings;
 }"""
-CDP_MAX_BODY_BYTES = 2 * 1024 * 1024
-CDP_MAX_TOTAL_BUFFER_BYTES = 10 * 1024 * 1024
+CDP_MAX_BODY_BYTES = MAX_RESPONSE_BYTES
+CDP_MAX_TOTAL_BUFFER_BYTES = 5 * CDP_MAX_BODY_BYTES
 CDP_TEXT_HINTS = (
     "text/",
     "json",
@@ -270,7 +270,7 @@ _INIT_SCRIPT_TEMPLATE = r"""
       type: detector.finding_type || detector.id,
       severity: detector.severity,
       source: source,
-      value: String(value).slice(0, 240),
+      value: String(value),
       where: where,
     });
   }
@@ -281,8 +281,9 @@ _INIT_SCRIPT_TEMPLATE = r"""
       const d = compiled[i];
       // exec, not match: the patterns carry the g flag, and match() with g drops the index.
       d.regex.lastIndex = 0;
-      const m = d.regex.exec(text);
-      if (m) {
+      let m;
+      for (let hits = 0; hits < 50 && (m = d.regex.exec(text)); hits++) {
+        if (!m[0]) d.regex.lastIndex++;
         // Surrounding text lets the Python side tell a public browser key from a secret.
         emit(d, source, m[0], 'string', text.slice(Math.max(0, m.index - 700), m.index + m[0].length + 700));
       }
@@ -644,6 +645,7 @@ class _CdpNetworkCapture:
         self.run_salt = run_salt
         self.requests: Dict[str, Dict[str, Any]] = {}
         self._findings: List[Finding] = []
+        self.unread_bodies = 0
         self._detectors = _browser_detectors()
 
     def start(self) -> None:
@@ -780,14 +782,20 @@ class _CdpNetworkCapture:
             if not url or not _is_text_mime(record.get("mime_type"), headers):
                 return
             if _content_length_too_large(headers):
+                self.unread_bodies += 1
                 return
 
             try:
                 payload = _cdp_send(self.cdp, "Network.getResponseBody", {"requestId": request_id})
             except Exception as exc:
                 _LOG.debug("CDP response body unavailable for %s: %s", request_id, exc, exc_info=True)
+                has_body = isinstance(status, int) and status not in {204, 205} and not 300 <= status < 400
+                if has_body and record.get("method") not in {"HEAD", "OPTIONS"}:
+                    self.unread_bodies += 1
                 return
             body = _decode_cdp_body(payload)
+            if payload.get("body") and not body:
+                self.unread_bodies += 1
             self._scan_text(
                 body,
                 f"CDP Response Body: {redact_url(url)}",
@@ -931,7 +939,7 @@ def run_browser_scan(
         )
         page.set_default_timeout(scan_budget_seconds * 1000)
         cdp_capture = _start_cdp_capture(context, page, url, run_salt)
-        page.goto(url, wait_until="networkidle")
+        response = page.goto(url, wait_until="networkidle")
         raw = page.evaluate(_RUN_ANALYZER_SCRIPT)
         if not isinstance(raw, list):
             raise RuntimeError("KeyLeak analyzer returned invalid findings; scan is incomplete.")
@@ -969,8 +977,7 @@ def run_browser_scan(
     elif baas_tables and not baas_extraction:
         baas_extraction = {"tables": list(baas_tables), "rpcs": [], "buckets": []}
 
-    findings = [_to_finding(entry, url, run_salt) for entry in raw or []]
-    findings.extend(cdp_findings)
+    findings = _merge_page_findings(raw, cdp_findings, url, run_salt)
     baas_findings = _run_baas_validation(raw, baas_extraction, baas_validate, baas_prober, proxy)
     findings.extend(baas_findings)
 
@@ -990,13 +997,22 @@ def run_browser_scan(
         coverage_reasons.append(f"Blocked {egress_blocked.total} unsafe network request(s).")
     if transport_state["failed"]:
         coverage_reasons.append(f'Failed to fetch {transport_state["failed"]} browser request(s).')
+    if cdp_capture is None:
+        coverage_reasons.append("Network capture was unavailable; response bodies were not scanned.")
+    elif cdp_capture.unread_bodies:
+        coverage_reasons.append(f"Did not scan {cdp_capture.unread_bodies} oversized or unavailable response body(ies).")
+    page_loaded = response is None or response.ok
+    if not page_loaded:
+        coverage_reasons.append(f"The page answered HTTP {response.status}, so the application itself was not scanned.")
     report.extra["coverage"] = build_coverage(
         "browser page",
         attempted=1,
-        completed=1,
+        completed=int(page_loaded),
+        failed=int(not page_loaded),
         reasons=coverage_reasons,
     )
     report.extra["coverage_incomplete"] = coverage_is_incomplete(report.extra["coverage"])
+    report.extra["http_status"] = response.status if response is not None else None
     report.extra["egress_blocked_requests"] = egress_blocked.to_dict()
     report.extra["coverage_limitations"] = [
         "DNS checks are preflight only and do not pin connection IPs; DNS rebinding between resolution and connect remains possible."
@@ -1093,6 +1109,47 @@ def _to_finding(entry: Dict[str, Any], target: str, run_salt: Optional[bytes] = 
     )
 
 
+def _merge_page_findings(
+    raw: List[Dict[str, Any]],
+    network_findings: List[Finding],
+    url: str,
+    run_salt: bytes,
+) -> List[Finding]:
+    """Hold in-page matches to the same filters as every other scan, once per secret and place.
+
+    The page only runs regexes. ``scan_text`` adds the entropy, placeholder and
+    local-address filters, and its redacted value matches the one the network
+    capture produced for the same secret.
+    """
+    merged: Dict[Tuple[str, str, str], Finding] = {}
+    for finding in network_findings:
+        merged.setdefault((finding.detector_id, finding.evidence.redacted_value, finding.source), finding)
+    in_responses = {
+        (detector_id, redacted) for detector_id, redacted, source in merged if source.startswith("CDP Response Body:")
+    }
+    detectors = {detector.canonical_id: detector for detector in _browser_detectors()}
+    for entry in raw:
+        finding = _to_finding(entry, url, run_salt)
+        detector = detectors.get(finding.detector_id)
+        if detector is not None:
+            value = str(entry.get("value") or "")
+            match = detector.compile().search(value)
+            if not match:
+                continue
+            secret = match.group(detector.capture_group or 1) if match.groups() else match.group(0)
+            redacted = redact_value(secret, run_salt=run_salt)
+            # Some filters need the text around the match, which can hold other keys.
+            hits = scan_text(str(entry.get("context") or value), finding.source, [detector], run_salt=run_salt)
+            if redacted not in {hit.evidence.redacted_value for hit in hits}:
+                continue
+            finding.evidence.redacted_value = redacted
+        identity = (finding.detector_id, finding.evidence.redacted_value)
+        if finding.source == "document" and identity in in_responses:
+            continue
+        merged.setdefault((*identity, finding.source), finding)
+    return list(merged.values())
+
+
 # Exposed for testing without launching a real browser.
 def evaluate_findings_payload(
     raw_findings: List[Dict[str, Any]],
@@ -1103,7 +1160,7 @@ def evaluate_findings_payload(
     baas_prober: Optional[Any] = None,
 ) -> ScanReport:
     run_salt = new_run_salt()
-    findings = [_to_finding(entry, target_url, run_salt) for entry in raw_findings or []]
+    findings = _merge_page_findings(raw_findings or [], [], target_url, run_salt)
     baas_findings = _run_baas_validation(raw_findings, baas_extraction, baas_validate, baas_prober)
     findings.extend(baas_findings)
     return build_report(

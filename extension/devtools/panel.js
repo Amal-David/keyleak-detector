@@ -49,7 +49,7 @@ function updateStats(report) {
 
 function updateVerdict(report) {
   const verdict = report.verdict || {};
-  verdictBadge.textContent = verdict.label || 'SAFE TO SHIP';
+  verdictBadge.textContent = verdict.label || 'REVIEW';
   verdictBadge.className = 'verdict-badge';
   if (verdict.status === 'BLOCK_SHIP') {
     verdictBadge.classList.add('verdict-block');

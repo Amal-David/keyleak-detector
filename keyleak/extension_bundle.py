@@ -7,9 +7,11 @@ import re
 from typing import Iterable, List, Optional
 
 from .detectors import DETECTORS, Detector, detectors_for_packs, normalize_packs
+from .suppressions import PROVIDER_TOKEN_DETECTORS
 
 
 EXTENSION_PATTERN_FLAGS = "gim"
+CASE_SENSITIVE_PATTERN_FLAGS = "gm"
 
 
 class IncompatibleExtensionPattern(ValueError):
@@ -74,7 +76,7 @@ def extension_pattern_payload(detectors: Optional[Iterable[Detector]] = None, pa
                 "detector_id": detector.canonical_id,
                 "finding_type": detector.result_type,
                 "pattern": detector.pattern,
-                "flags": EXTENSION_PATTERN_FLAGS,
+                "flags": CASE_SENSITIVE_PATTERN_FLAGS if detector.case_sensitive else EXTENSION_PATTERN_FLAGS,
                 "severity": detector.severity,
                 "description": detector.description,
                 "remediation": detector.remediation,
@@ -82,6 +84,8 @@ def extension_pattern_payload(detectors: Optional[Iterable[Detector]] = None, pa
                 "category": detector.pack,
                 "categories": detector.categories,
                 "min_match_length": detector.min_match_length,
+                "min_entropy": detector.min_entropy or 0,
+                "provider_token": detector.canonical_id in PROVIDER_TOKEN_DETECTORS,
                 "capture_group": detector.capture_group,
                 "validation_status": detector.validation_status,
                 "references": list(detector.references),
@@ -121,6 +125,8 @@ def extension_patterns_js(detectors: Optional[Iterable[Detector]] = None, packs:
             "      category: definition.category || definition.pack || 'leak',",
             "      categories: definition.categories || [],",
             "      min_match_length: definition.min_match_length || 8,",
+            "      min_entropy: definition.min_entropy || 0,",
+            "      provider_token: definition.provider_token === true,",
             "      capture_group: definition.capture_group || 0,",
             "      validation_status: definition.validation_status || 'lead',",
             "      references: definition.references || [],",

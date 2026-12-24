@@ -17,7 +17,7 @@ assert(detectorIds.has('xss_sink_lead'));
 assert(detectorIds.has('idor_direct_object_lead'));
 assert(!detectorIds.has('n_plus_one_query_lead'));
 
-const openAiKey = `sk-proj-${'a'.repeat(24)}`;
+const openAiKey = `sk-proj-${'a1B2c3D4e5F6g7H8j9K0m2N4'}`;
 const findings = analyzeContent(
   `window.__CONFIG__ = { openai: "${openAiKey}", map: "sourceMappingURL=app.js.map" };
    const query = \`SELECT * FROM users WHERE id=\${userId}\`;
@@ -60,7 +60,7 @@ assert.equal(report.findings.some(finding => Object.hasOwn(finding, 'raw_value')
 assert.match(formatMarkdownReport(report), /BLOCK SHIP/);
 assert.match(formatSarifReport(report), /leak.openai_api_key/);
 
-assert.equal(redactValue('abcd'), 'abcd');
+assert.equal(redactValue('abcd'), 'a...d'); // a short secret is never shown whole
 
 // Keys a provider intends to ship to browsers are labeled, not flagged like secrets.
 const jwt = role => [{ alg: 'HS256' }, { iss: 'supabase', role }]
@@ -78,7 +78,7 @@ for (const content of [
 ]) {
   const publicFindings = scan(content);
   assert(publicFindings.length > 0, content);
-  assert.equal(buildReport('https://preview.example.com', publicFindings).verdict.status, 'SAFE_TO_SHIP', content);
+  assert.equal(buildReport('https://preview.example.com', publicFindings, { scripts: 1 }).verdict.status, 'SAFE_TO_SHIP', content);
   assert(publicFindings.every(f => f.confidence < 0.8), content);
   assert.deepEqual([...new Set(publicFindings.map(f => `${f.severity}/${f.validation_status}`))], ['low/public_by_design'], content);
 }
@@ -98,6 +98,18 @@ for (const content of [
 // A Firebase config beside a Gemini SDK call must not make the Gemini key public.
 const beside = scan(`${firebaseConfig} new GoogleGenerativeAI({ apiKey: "${otherKey}" })`).filter(f => f.detector_id === 'leak.gemini_api_key');
 assert.deepEqual(beside.map(f => f.validation_status).sort(), ['public_by_design', 'validated']);
-assert.notEqual(buildReport('https://preview.example.com', beside).verdict.status, 'SAFE_TO_SHIP');
+assert.notEqual(buildReport('https://preview.example.com', beside, { scripts: 1 }).verdict.status, 'SAFE_TO_SHIP');
 // The later, valid occurrence still yields the Firebase config finding.
 assert(scan(`init({ apiKey: "${googleKey}" });${' '.repeat(900)}${firebaseConfig}`).some(f => f.type === 'firebase_client_config'));
+
+// A login of plain words must survive the CSS and short-base64 filters, and no part of it may be shown.
+for (const host of ['api.prod-acme.com', '[2001:db8::10]']) {
+  for (const login of ['al.ice:q7!m9X2', 'deploy-bot:V7q2L9m4R8t1Z6w3', 'deploy-bot:V7q2L9m4R8t1Z6w3N5k0X2c9']) {
+    const finding = analyzeContent(`const u = "https` + `://${login}@${host}/v1"`, 'page')
+      .find(item => item.type === 'http_basic_auth');
+    assert(finding, `${login.length}-character login at ${host}`);
+    assert.equal(finding.redacted_value, `https://[redacted]@${host}`);
+    assert.match(finding.evidence.snippet, /\[redacted\]@/);
+    for (const part of login.split(':')) assert(!finding.evidence.snippet.includes(part));
+  }
+}

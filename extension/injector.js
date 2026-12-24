@@ -12,22 +12,50 @@
   const MSG_TYPE = '__keyleak_intercepted__';
   const CONTROL_TYPE = '__keyleak_monitoring_control__';
   const MAX_BODY_SIZE = 2 * 1024 * 1024; // 2MB limit
+  const MAX_EARLY_CAPTURES = 50;
+  const EARLY_CAPTURE_MS = 5000;
   let monitoringEnabled = false;
+  // The page's first requests run before the extension has said whether this
+  // site is paused. Their captures wait here: no body is read unless monitoring
+  // starts, and they are dropped if it does not.
+  let earlyCaptures = [];
+  setTimeout(dropEarlyCaptures, EARLY_CAPTURE_MS);
 
   window.addEventListener('message', (event) => {
     if ((event.source !== window && event.source !== window.parent) || event.data?.type !== CONTROL_TYPE) return;
     monitoringEnabled = event.data.enabled === true;
+    if (monitoringEnabled) {
+      const held = earlyCaptures || [];
+      earlyCaptures = null;
+      held.forEach(({ capture }) => whenMonitoring(capture));
+    } else {
+      dropEarlyCaptures();
+    }
   });
+
+  function dropEarlyCaptures() {
+    const held = earlyCaptures || [];
+    earlyCaptures = null;
+    held.forEach(({ discard }) => discard());
+  }
+
+  function whenMonitoring(capture, discard = () => {}) {
+    if (!monitoringEnabled) {
+      if (earlyCaptures && earlyCaptures.length < MAX_EARLY_CAPTURES) earlyCaptures.push({ capture, discard });
+      else discard();
+      return;
+    }
+    try {
+      capture();
+    } catch (e) {
+      // Never break the page
+    }
+  }
 
   // Skip non-text content types
   function isTextContent(contentType) {
     if (!contentType) return true; // assume text if unknown
-    const ct = contentType.toLowerCase();
-    return ct.includes('text/') ||
-      ct.includes('application/json') ||
-      ct.includes('application/javascript') ||
-      ct.includes('application/xml') ||
-      ct.includes('application/x-www-form-urlencoded');
+    return /^\s*text\/|[/+.-](?:x-)?(?:nd)?(?:json|xml|javascript|ecmascript)\b|x-www-form-urlencoded/i.test(contentType);
   }
 
   function scanMessageBody(source, url, body, contentType = 'text/plain', metadata = {}) {
@@ -77,14 +105,14 @@
     const response = await originalFetch.apply(this, args);
 
     try {
-      if (!monitoringEnabled) return response;
-      const url = (typeof args[0] === 'string') ? args[0] : args[0]?.url || '';
+      if (!monitoringEnabled && !earlyCaptures) return response;
+      const url = response.url || String(args[0]?.url || args[0] || '');
       const contentType = response.headers.get('content-type') || '';
 
-      if (isTextContent(contentType) && response.status < 400) {
+      if (isTextContent(contentType)) {
         // Clone to avoid consuming the body
         const clone = response.clone();
-        clone.text().then(body => {
+        whenMonitoring(() => clone.text().then(body => {
           if (body && body.length > 0 && body.length < MAX_BODY_SIZE) {
             sendToContentScript({
               source: 'fetch',
@@ -95,7 +123,10 @@
               headers: [...response.headers.entries()].map(([n, v]) => ({ name: n, value: v })),
             });
           }
-        }).catch(() => {});
+        }).catch(() => {}), () => {
+          // An unread clone buffers the page's body and blocks its cancel().
+          clone.body?.cancel().catch(() => {});
+        });
       }
     } catch (e) {
       // Never break the page
@@ -115,48 +146,45 @@
   };
 
   XMLHttpRequest.prototype.send = function (...args) {
-    this.addEventListener('load', function () {
-      try {
-        if (!monitoringEnabled) return;
-        const contentType = this.getResponseHeader('content-type') || '';
-        if (isTextContent(contentType) && this.status < 400) {
-          const body = this.responseText;
-          if (body && body.length > 0 && body.length < MAX_BODY_SIZE) {
-            sendToContentScript({
-              source: 'xhr',
-              url: this.__keyleak_url || '',
-              status: this.status,
-              contentType,
-              body: body.slice(0, MAX_BODY_SIZE),
-              headers: (this.getAllResponseHeaders() || '').split('\r\n')
-                .filter(Boolean)
-                .map(line => {
-                  const idx = line.indexOf(':');
-                  return { name: line.slice(0, idx).trim(), value: line.slice(idx + 1).trim() };
-                }),
-            });
-          }
+    this.addEventListener('load', () => whenMonitoring(() => {
+      const contentType = this.getResponseHeader('content-type') || '';
+      const readable = ['', 'text', 'json'].includes(this.responseType);
+      if (readable && isTextContent(contentType)) {
+        const body = this.responseType === 'json' ? JSON.stringify(this.response) : this.responseText;
+        if (body && body.length > 0 && body.length < MAX_BODY_SIZE) {
+          sendToContentScript({
+            source: 'xhr',
+            url: this.responseURL || String(this.__keyleak_url || ''),
+            status: this.status,
+            contentType,
+            body: body.slice(0, MAX_BODY_SIZE),
+            headers: (this.getAllResponseHeaders() || '').split('\r\n')
+              .filter(Boolean)
+              .map(line => {
+                const idx = line.indexOf(':');
+                return { name: line.slice(0, idx).trim(), value: line.slice(idx + 1).trim() };
+              }),
+          });
         }
-      } catch (e) {
-        // Never break the page
       }
-    });
+    }));
     return originalXHRSend.apply(this, args);
   };
 
   // --- Patch WebSocket messages ---
   const OriginalWebSocket = window.WebSocket;
   if (OriginalWebSocket) {
-    window.WebSocket = function (url, protocols) {
-      const socket = protocols === undefined ? new OriginalWebSocket(url) : new OriginalWebSocket(url, protocols);
-      const socketUrl = String(url || '');
+    // A proxy keeps the constructor, its constants and subclassing intact.
+    window.WebSocket = new Proxy(OriginalWebSocket, { construct(target, args, newTarget) {
+      const socket = Reflect.construct(target, args, newTarget);
+      const socketUrl = socket.url;
       const isConvex = isConvexSyncUrl(socketUrl);
       const connectionId = isConvex ? newConnectionId() : '';
       let convexAuthenticated = false;
       const originalSend = socket.send;
-      socket.send = function (data) {
+      if (isConvex) socket.send = function (data) {
         if (!monitoringEnabled) return originalSend.call(this, data);
-        if (isConvex && typeof data === 'string' && data.length < MAX_BODY_SIZE) {
+        if (typeof data === 'string' && data.length < MAX_BODY_SIZE) {
           try {
             const message = JSON.parse(data);
             if (message?.type === 'Authenticate') {
@@ -215,59 +243,37 @@
         }
         return originalSend.call(this, data);
       };
-      socket.addEventListener('message', function (event) {
-        try {
-          if (!monitoringEnabled) return;
-          scanMessageBody(
-            'websocket',
-            socketUrl,
-            event.data,
-            'text/plain',
-            isConvex ? { connectionId } : {},
-          );
-        } catch (e) {
-          // Never break the page.
-        }
-      });
+      socket.addEventListener('message', event => whenMonitoring(() => scanMessageBody(
+        'websocket',
+        socketUrl,
+        event.data,
+        'text/plain',
+        isConvex ? { connectionId } : {},
+      )));
       return socket;
-    };
-    window.WebSocket.prototype = OriginalWebSocket.prototype;
-    Object.defineProperty(window.WebSocket, 'OPEN', { value: OriginalWebSocket.OPEN });
-    Object.defineProperty(window.WebSocket, 'CONNECTING', { value: OriginalWebSocket.CONNECTING });
-    Object.defineProperty(window.WebSocket, 'CLOSING', { value: OriginalWebSocket.CLOSING });
-    Object.defineProperty(window.WebSocket, 'CLOSED', { value: OriginalWebSocket.CLOSED });
+    } });
   }
 
   // --- Patch EventSource/SSE messages ---
   const OriginalEventSource = window.EventSource;
   if (OriginalEventSource) {
-    window.EventSource = function (url, config) {
-      const stream = new OriginalEventSource(url, config);
-      stream.addEventListener('message', function (event) {
-        try {
-          scanMessageBody('eventstream', String(url || ''), event.data, 'text/event-stream');
-        } catch (e) {
-          // Never break the page.
-        }
-      });
+    window.EventSource = new Proxy(OriginalEventSource, { construct(target, args, newTarget) {
+      const stream = Reflect.construct(target, args, newTarget);
+      stream.addEventListener('message', event => whenMonitoring(
+        () => scanMessageBody('eventstream', stream.url, event.data, 'text/event-stream'),
+      ));
       return stream;
-    };
-    window.EventSource.prototype = OriginalEventSource.prototype;
-    // Preserve the static readyState constants so page code comparing against
-    // EventSource.OPEN/CONNECTING/CLOSED keeps working (never break the page).
-    Object.defineProperty(window.EventSource, 'CONNECTING', { value: OriginalEventSource.CONNECTING });
-    Object.defineProperty(window.EventSource, 'OPEN', { value: OriginalEventSource.OPEN });
-    Object.defineProperty(window.EventSource, 'CLOSED', { value: OriginalEventSource.CLOSED });
+    } });
   }
 
   // --- Track worker script URLs so the extension can fetch/scan worker bundles ---
   const OriginalWorker = window.Worker;
   if (OriginalWorker) {
-    window.Worker = function (scriptURL, options) {
+    window.Worker = new Proxy(OriginalWorker, { construct(target, args, newTarget) {
       try {
         sendToContentScript({
           source: 'worker-script',
-          url: typeof scriptURL === 'string' ? scriptURL : String(scriptURL || ''),
+          url: String(args[0] || ''),
           status: 0,
           contentType: 'application/javascript',
           body: '',
@@ -277,9 +283,8 @@
       } catch (e) {
         // Never break the page.
       }
-      return new OriginalWorker(scriptURL, options);
-    };
-    window.Worker.prototype = OriginalWorker.prototype;
+      return Reflect.construct(target, args, newTarget);
+    } });
   }
 
   // --- Frontend library version scan (retire.js-style) ---

@@ -4,8 +4,11 @@
  */
 
 import { COMPILED_PATTERNS } from './patterns.js';
-import { isFalsePositive, isVendorScript, isCloudStorageSignedUrl, isAzureSasToken, isBrowserInternal, isInfraHeader, isOwnAuthHeader, isBrowserServiceToken, isFirstPartyDomain } from './false-positives.js';
-import { confidenceForSeverity, normalizeFinding, redactSnippet } from './reporting.js';
+import {
+  hostOf, isBrowserInternal, isBrowserServiceToken, isFalsePositive, isFirstPartyDomain,
+  isInfraHeader, isPlaceholderUrl, isSessionHeader, isSigningParameter, isVendorScript,
+} from './false-positives.js';
+import { confidenceForSeverity, normalizeFinding, redactValue } from './reporting.js';
 
 // Keys a provider intends to ship to browsers. A match is only "public by
 // design" when the value itself proves it. Mirrors _public_by_design_key in
@@ -42,13 +45,13 @@ function inFirebaseConfig(content, start, end) {
   return FIREBASE_CONFIG_PROPERTY.test(before.slice(opening) + content.slice(start, end) + after.slice(0, closing));
 }
 
-function isSupabaseAnonJwt(token) {
+function supabaseRole(token) {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
     const claims = JSON.parse(atob(payload));
-    return claims !== null && claims.role === 'anon' && claims.iss === 'supabase';
+    return claims?.iss === 'supabase' ? claims.role : '';
   } catch {
-    return false;
+    return '';
   }
 }
 
@@ -61,8 +64,37 @@ function publicByDesignKey(findingType, value, content) {
       if (match[1] === value && inFirebaseConfig(content, match.index, match.index + match[0].length)) return GOOGLE_BROWSER_KEY_TEXT;
     }
   }
-  if ((findingType === 'jwt_token' || findingType === 'bearer_token') && isSupabaseAnonJwt(value)) return SUPABASE_ANON_KEY_TEXT;
+  if ((findingType === 'jwt_token' || findingType === 'bearer_token') && supabaseRole(value) === 'anon') return SUPABASE_ANON_KEY_TEXT;
   return null;
+}
+
+const CONTEXT_LENGTH = 60;
+
+// Every place a found secret appears, including repeats that made no finding.
+function secretSpans(content, secrets) {
+  const spans = [];
+  for (const { value, redacted } of secrets) {
+    for (let start = content.indexOf(value); start !== -1; start = content.indexOf(value, start + value.length)) {
+      spans.push({ start, end: start + value.length, redacted });
+    }
+  }
+  return spans.sort((left, right) => left.start - right.start);
+}
+
+// The text around a match, with every secret that reaches into it redacted.
+function contextAround(content, matchStart, matchEnd, spans) {
+  const start = Math.max(0, matchStart - CONTEXT_LENGTH);
+  const end = Math.min(content.length, matchEnd + CONTEXT_LENGTH);
+  let text = start > 0 ? '...' : '';
+  let position = start;
+  for (const span of spans) {
+    if (span.end <= position || span.start >= end) continue;
+    if (span.start > position) text += content.slice(position, span.start);
+    if (span.start >= position || position === start) text += span.redacted;
+    position = span.end;
+  }
+  if (position < end) text += content.slice(position, end);
+  return (text + (end < content.length ? '...' : '')).replace(/\n/g, ' ');
 }
 
 /**
@@ -78,30 +110,24 @@ export function analyzeContent(content, source = '', meta = {}) {
   // Skip obviously non-secret content types
   if (content.length > 5 * 1024 * 1024) return findings; // >5MB, skip
 
-  // Skip first-party domains (Google on google.com, AWS on aws.amazon.com, etc.)
-  if (isFirstPartyDomain(meta.url || '')) return findings;
-
-  // Skip browser-internal URLs (chrome-extension://, devtools://, etc.)
+  if (isFirstPartyDomain(meta.pageUrl || '')) return findings;
   if (isBrowserInternal(source) || isBrowserInternal(meta.url || '')) return findings;
+  if (isBrowserServiceToken(source) || isInfraHeader(source)) return findings;
 
-  // Skip user's own auth headers (Authorization: Bearer, Cookie)
-  if (isOwnAuthHeader(source)) return findings;
-
-  // Skip browser-internal service tokens (Translate, reCAPTCHA, Firebase Auth, etc.)
-  if (isBrowserServiceToken(source)) return findings;
-
-  // Skip infrastructure response headers (x-amz-cf-id, cf-ray, x-request-id, etc.)
-  if (isInfraHeader(source)) return findings;
-
-  // Skip known third-party vendor scripts (Google Analytics, PostHog, etc.)
-  if (isVendorScript(source) || isVendorScript(meta.url || '')) return findings;
-
-  // Skip cloud storage signed/pre-signed URLs (AWS S3, GCS, Azure, R2, etc.)
-  if (isCloudStorageSignedUrl('', source, content) || isAzureSasToken(content)) return findings;
+  // What a provider's host returns is its own. What the page sends there is not:
+  // a provider key in the URL or headers is the page's, exposed to every visitor.
+  const resourceUrl = meta.url || /https?:\/\/\S+/.exec(source)?.[0] || '';
+  const sentByPage = source === 'URL' || source.startsWith('Request Header');
+  const providerHost = isFirstPartyDomain(resourceUrl) || isVendorScript(resourceUrl);
+  if (providerHost && !sentByPage) return findings;
+  const providerTokensOnly = providerHost || isSessionHeader(source);
 
   const seen = new Set(); // deduplicate by value
+  const matches = [];
+  const secrets = [];
 
-  for (const [name, entry] of Object.entries(COMPILED_PATTERNS)) {
+  scan: for (const [name, entry] of Object.entries(COMPILED_PATTERNS)) {
+    if (providerTokensOnly && !entry.provider_token) continue;
     // Clone regex to reset lastIndex
     const regex = new RegExp(entry.pattern.source, entry.pattern.flags);
     let match;
@@ -111,8 +137,9 @@ export function analyzeContent(content, source = '', meta = {}) {
       const captureIndex = entry.capture_group || 0;
       const value = (match[captureIndex] || match[1] || match[0]).trim();
 
-      // Checked before dedupe: a rejected occurrence must not hide a later one
-      // of the same key that does sit in a Firebase config.
+      // Checked before dedupe: an occurrence rejected for where it sits must not
+      // hide a later one of the same key.
+      if (isSigningParameter(content, match.index)) continue;
       if (name === 'firebase_client_config' && !inFirebaseConfig(content, match.index, match.index + match[0].length)) continue;
 
       // Skip duplicates within this content block
@@ -121,38 +148,44 @@ export function analyzeContent(content, source = '', meta = {}) {
       seen.add(dedupeKey);
 
       // Skip false positives
-      if (entry.min_match_length && value.length < entry.min_match_length) continue;
-      if (isFalsePositive(value)) continue;
+      if (isPlaceholderUrl(match[0])) continue;
+      // Google's browser APIs take the public key in the URL; only Gemini bills on it.
+      if (providerHost && value.startsWith('AIza') && hostOf(resourceUrl) !== 'generativelanguage.googleapis.com') continue;
+      // A bare user:password looks like a CSS declaration, so judge the whole URL.
+      if (isFalsePositive(name === 'http_basic_auth' ? match[0] : value, entry)) continue;
 
-      // Get a snippet of surrounding context (up to 100 chars each side)
-      const start = Math.max(0, match.index - 60);
-      const end = Math.min(content.length, match.index + match[0].length + 60);
-      let context = content.slice(start, end).replace(/\n/g, ' ');
-      if (start > 0) context = '...' + context;
-      if (end < content.length) context = context + '...';
+      const isSecret = (entry.category === 'leak' && entry.severity !== 'low') || name === 'otp_in_response';
+      let redacted = isSecret || value.length > 24 ? redactValue(value) : value;
+      // redactValue keeps part of a value, which would show part of the login.
+      if (name === 'http_basic_auth') redacted = '[redacted]';
+      if (isSecret) secrets.push({ value, redacted });
 
-      const finding = normalizeFinding({
+      const finding = {
         type: entry.finding_type || name,
-        raw_value: value.slice(0, 1000),
+        raw_value: value,
+        redacted_value: name === 'http_basic_auth' ? match[0].replace(value, redacted) : redacted,
         severity: entry.severity,
         detector_id: entry.detector_id || name,
         category: entry.category || entry.pack || 'leak',
-        description: entry.description,
         risk_reason: entry.description,
         remediation: entry.remediation,
         references: entry.references || [],
         validation_status: entry.validation_status || 'lead',
         source,
-        context: redactSnippet(context, value),
         timestamp: Date.now(),
         ...meta,
-      });
+      };
 
       const findingType = entry.finding_type || name;
+      if (['jwt_token', 'bearer_token'].includes(findingType) && source.startsWith('Browser Storage')
+          && supabaseRole(value) !== 'service_role') {
+        finding.severity = 'low';
+        finding.risk_reason = 'The site keeps a session token in browser storage, where any script on the page can read it.';
+        finding.remediation = 'Prefer an HttpOnly cookie for the session.';
+      }
       const publicKey = publicByDesignKey(findingType, value, content);
       if (publicKey) {
         finding.severity = 'low';
-        finding.confidence = confidenceForSeverity('low', source);
         finding.validation_status = 'public_by_design';
         finding.risk_reason = publicKey.risk_reason;
         finding.remediation = publicKey.remediation;
@@ -178,14 +211,22 @@ export function analyzeContent(content, source = '', meta = {}) {
         }
       }
 
-      findings.push(finding);
+      matches.push({ finding, start: match.index, end: match.index + match[0].length });
 
       // Cap at 50 findings per content block to prevent flooding
-      if (findings.length >= 50) return findings;
+      if (matches.length >= 50) break scan;
     }
   }
 
-  return findings;
+  // Only now is every secret known, so a finding never shows its neighbour's.
+  const hide = text => secrets.reduce((out, secret) => out.split(secret.value).join(secret.redacted), String(text || ''));
+  const spans = secretSpans(content, secrets);
+  return matches.map(({ finding, start, end }) => normalizeFinding({
+    ...finding,
+    source: hide(source),
+    url: hide(meta.url),
+    context: contextAround(content, start, end, spans),
+  }));
 }
 
 /**

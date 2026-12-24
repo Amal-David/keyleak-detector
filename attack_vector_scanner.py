@@ -2,12 +2,14 @@ import calendar
 import ipaddress
 import math
 import os
+import re
 import shutil
 import socket
 import ssl
 import subprocess
 import time
-from typing import Any, Dict, List, Optional, Tuple
+import uuid
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -526,12 +528,34 @@ def _check_exposed_paths(
     return findings
 
 
+def _answer_forms(response: requests.Response, path: str) -> Set[Tuple[int, str, str]]:
+    """Status, redirect target and first 2 KiB without per-request tokens, with and without the reflected path."""
+    name = path.strip("/")
+    location = response.headers.get("Location", "")
+    body = _read_snippet(response, 2048)
+    if response.status_code == 200 and not body:
+        return set()  # Possibly unread, so it proves nothing about the page.
+    token = r"(?=[\w-]*\d)[\w-]{16,}"
+    return {
+        (response.status_code, location, re.sub(token, "", body)),
+        (response.status_code, location.replace(name, ""), re.sub(token, "", body.replace(name, ""))),
+    }
+
+
 def _check_admin_endpoints(
     base_url: str,
     session: requests.Session,
     deadline: float,
 ) -> List[Dict[str, Any]]:
     findings: List[Dict[str, Any]] = []
+    # Single-page apps and login walls answer every path the same way, so only
+    # an answer that differs from a path that cannot exist is evidence.
+    missing_path = f"/{uuid.uuid4().hex}"
+    missing = _fetch_lightweight(session, f"{base_url.rstrip('/')}{missing_path}")
+    missing_answer = set()
+    if missing is not None:
+        missing_answer = _answer_forms(missing, missing_path)
+        missing.close()
     for path in ADMIN_ENDPOINTS:
         if time.monotonic() >= deadline:
             break
@@ -540,6 +564,8 @@ def _check_admin_endpoints(
         if not response:
             continue
         try:
+            if _answer_forms(response, path) & missing_answer:
+                continue
             if response.status_code in {200, 204}:
                 severity = "medium"
             elif response.status_code in {301, 302}:

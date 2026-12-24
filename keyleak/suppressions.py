@@ -8,8 +8,10 @@ import json
 import os
 import shutil
 import subprocess
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import date
+from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Set
 
@@ -32,110 +34,105 @@ ALLOWLIST_REQUIRE_SIG_ENV = "KEYLEAK_REQUIRE_ALLOWLIST_SIGNATURE"
 DISABLE_DEFAULTS_ENV = "KEYLEAK_NO_DEFAULT_SUPPRESSIONS"
 
 
-# L.1 — Default fixture-path suppressions (added 2026-05-20 post-dogfood).
-#
-# The 313-repo OSS dogfood produced 371 critical findings, 82% of which were
-# in obvious fixture / example / docker-compose paths. Users' first scan now
-# hides those by default so the real signal isn't drowned out. Opt out via
-# ``KEYLEAK_NO_DEFAULT_SUPPRESSIONS=1`` or the ``--no-default-suppressions``
-# CLI flag.
-#
-# Each entry is a ``source_contains`` substring (case-insensitive). Match
-# semantics are the same as the user-supplied ``--allowlist``.
-DEFAULT_FIXTURE_SUPPRESSIONS: List[str] = [
-    # Template / example envs.
-    ".env.example",
-    ".env.template",
-    ".env.sample",
-    ".env.dist",
+# Paths whose findings are hidden unless the user passes
+# ``--no-default-suppressions``. In a 313-repo dogfood these held 82% of the
+# critical matches: fixtures, examples and local compose files. Directories are
+# matched as whole path segments below the scan root, so where the project is
+# checked out never matters. File patterns are matched against the file name.
+DEFAULT_HIDDEN_DIRECTORIES = (
+    "fixtures",
+    "fixture",
+    "__tests__",
+    "__fixtures__",
+    "test_data",
+    "testdata",
+    "test-data",
+    "testfixtures",
+    "test-fixtures",
+    "tests",
+    "test",
+    "spec",
+    "specs",
+    "examples",
+    "example",
+    "demo",
+    "demos",
+    "sample",
+    "samples",
+    "playground",
+    "playgrounds",
+    "private-demos",
+    "private_demos",
+    "test-files",
+    "testfiles",
+    "test_files",
+    "fixture_data",
+    "fixturedata",
+    "fixture-data",
+    "sandbox",
+    "scratch",
+    "internal-demos",
+    "golden-files",
+    "snapshots",
+    "__snapshots__",
+    "cypress",
+    "e2e",
+    "e2e-tests",
+    "integration-tests",
+    "integration_tests",
+    "certification",
+    "conformance",
+    "conformance-tests",
+    "test-vectors",
+    "test_vectors",
+    "golden",
+    "serialization/types",
+    "openapi-generated",
+    "generated/types",
+    "generated-types",
+    "docs",
+)
+DEFAULT_HIDDEN_FILES = (
+    ".env.example*",
+    ".env.template*",
+    ".env.sample*",
+    ".env.dist*",
     ".env.docker",
-    ".env.default",
-    ".env.dev",
-    ".env.development",
-    ".env.local",
-    ".env.test",
-    ".env.testing",
+    ".env.default*",
+    ".env.test*",
     ".env.e2e",
-    ".envrc",
     "example.env",
     "example.docker.env",
-    ".example",
-    ".template",
-    # Fixtures / tests / examples (any path segment).
-    "/fixtures/",
-    "/fixture/",
-    "/__tests__/",
-    "/__fixtures__/",
-    "/test_data/",
-    "/testdata/",
-    "/test-data/",
-    "/testfixtures/",
-    "/test-fixtures/",
-    "/tests/",
-    "/test/",
-    "/spec/",
-    "/specs/",
-    "/examples/",
-    "/example/",
-    "/demo/",
-    "/demos/",
-    "/sample/",
-    "/samples/",
-    "/playground/",
-    "/playgrounds/",
-    "/private-demos/",
-    "/private_demos/",
-    # Q.5 — path patterns the live-URL dogfood revealed slip past the L.1 set.
-    "/test-files/",
-    "/testfiles/",
-    "/test_files/",
-    "/fixture_data/",
-    "/fixturedata/",
-    "/fixture-data/",
-    "/sandbox/",
-    "/scratch/",
-    "/internal-demos/",
-    "/golden-files/",
-    "/snapshots/",
-    "/__snapshots__/",
-    "/cypress/",
-    "/e2e/",
-    "/e2e-tests/",
-    "/integration-tests/",
-    "/integration_tests/",
-    # Q.10 — OIDC / OAuth / TLS conformance test corpora.
-    "/certification/",
-    "/conformance/",
-    "/conformance-tests/",
-    "/test-vectors/",
-    "/test_vectors/",
-    "/golden/",
-    # Q.10 — auto-generated TypeScript / OpenAPI schema files. These often
-    # define type names like ``McpServerConfigInputSecretToken`` that match
-    # secret-shape detectors but contain no actual secrets.
-    "/serialization/types/",
-    "/openapi-generated/",
-    "/generated/types/",
-    "/generated-types/",
-    # File-name patterns for tests.
-    "_test.py",
-    "_tests.py",
-    "test_",  # matches test_foo.py
-    ".test.",
-    ".spec.",
-    # Docker compose / dev orchestration.
-    "docker-compose.yml",
-    "docker-compose.yaml",
-    "compose.yml",
-    "compose.yaml",
-    "compose.test.",
-    "compose.dev.",
-    # Docs.
-    "/docs/",
-    "README.md",
-    "README.rst",
-    "CHANGELOG.md",
-]
+    "*.example",
+    "*.example.*",
+    "*.template",
+    "*.template.*",
+    "test_*.py",
+    "*_test.py",
+    "*_tests.py",
+    "*.test.*",
+    "*.spec.*",
+    "docker-compose.y*ml",
+    "compose.y*ml",
+    "compose.test.*",
+    "compose.dev.*",
+    "readme.md",
+    "readme.rst",
+    "changelog.md",
+)
+
+# Tokens whose format identifies the issuer. A real one is as dangerous in
+# ``docs/`` or a test as anywhere else, but made-up ones are common there, so in
+# the default paths they are reported for review instead of being hidden.
+PROVIDER_TOKEN_DETECTORS = frozenset(
+    f"leak.{name}"
+    for name in (
+        "openai_api_key", "anthropic_api_key", "openrouter_api_key", "gemini_api_key", "huggingface_token",
+        "replicate_api_key", "perplexity_api_key", "anyscale_api_key", "groq_api_key", "github_pat",
+        "aws_access_key", "aws_secret_key", "firebase_server_key", "stripe_secret_key", "stripe_restricted_key",
+        "slack_token", "slack_webhook", "gitlab_token", "npm_token", "sendgrid_api_key", "pypi_upload_token",
+    )
+)
 
 
 @dataclass
@@ -146,12 +143,31 @@ class SuppressionSet:
     types: Set[str] = field(default_factory=set)
     signatures: Set[str] = field(default_factory=set)
     source_contains: List[str] = field(default_factory=list)
+    # Each rule suppresses a finding only when every one of its fields matches.
+    rules: List[Dict[str, str]] = field(default_factory=list)
 
 
-def default_fixture_suppressions() -> SuppressionSet:
-    """Built-in fixture-aware suppression set applied by default."""
-
-    return SuppressionSet(source_contains=list(DEFAULT_FIXTURE_SUPPRESSIONS))
+def _in_default_path(finding: Finding, root: Path) -> bool:
+    if "://" in finding.source:
+        return False
+    if finding.detector_id.startswith("baas.supabase_") and finding.evidence.redacted_value.startswith("catalog:"):
+        return False
+    # Only the part before ``!/`` is on disk; the rest names an archive member.
+    container, _, member = finding.source.partition("!/")
+    if not Path(container).is_file():
+        container, member = finding.source, ""
+    path = Path(container, member)
+    if path.is_absolute():
+        try:
+            path = Path(container).resolve().relative_to(root) / member
+        except ValueError:
+            return False
+        if not path.parts:
+            path = Path(root.name)
+    relative = path.as_posix().lower()
+    directories = f"/{relative.rpartition('/')[0]}/"
+    return (any(f"/{name}/" in directories for name in DEFAULT_HIDDEN_DIRECTORIES)
+            or any(fnmatchcase(path.name.lower(), pattern) for pattern in DEFAULT_HIDDEN_FILES))
 
 
 def apply_suppressions(
@@ -162,38 +178,39 @@ def apply_suppressions(
     apply_defaults: bool = True,
 ) -> ScanReport:
     suppressions = SuppressionSet()
-    defaults = (default_fixture_suppressions()
-                if apply_defaults and os.environ.get(DISABLE_DEFAULTS_ENV) != "1" else SuppressionSet())
     if baseline_path:
         suppressions = merge_suppressions(suppressions, load_suppressions(baseline_path, baseline_mode=True))
     if allowlist_path:
         suppressions = merge_suppressions(suppressions, load_suppressions(allowlist_path))
+    apply_defaults = apply_defaults and os.environ.get(DISABLE_DEFAULTS_ENV) != "1"
 
-    if not any(
-        [
-            suppressions.ids,
-            suppressions.fingerprints,
-            suppressions.detector_ids,
-            suppressions.types,
-            suppressions.signatures,
-            suppressions.source_contains,
-            defaults.source_contains,
-        ]
-    ):
-        return report
-
-    findings = [finding for finding in report.findings
-                if not is_suppressed(finding, suppressions)
-                and ((finding.detector_id.startswith("baas.supabase_")
-                      and finding.evidence.redacted_value.startswith("catalog:"))
-                     or not is_suppressed(finding, defaults))]
+    findings = [finding for finding in report.findings if not is_suppressed(finding, suppressions)]
+    extra = report.extra
+    if apply_defaults:
+        hidden = Counter(extra.get("hidden_by_default") or {})
+        visible = []
+        root = Path(report.target).resolve()
+        for finding in findings:
+            if not _in_default_path(finding, root):
+                visible.append(finding)
+            elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS:
+                hidden[finding.severity] += 1
+            elif finding.severity in {"critical", "high"}:
+                visible.append(replace(finding, severity="medium", risk_reason=(
+                    f"{finding.risk_reason} It is in a test, example, docs or compose path: confirm that it is not a live key."
+                )))
+            else:
+                visible.append(finding)
+        findings = visible
+        if hidden:
+            extra = {**extra, "hidden_by_default": dict(hidden)}
     return ScanReport(
         target=report.target,
         scan_mode=report.scan_mode,
         findings=findings,
         generated_at=report.generated_at,
         retest_command=report.retest_command,
-        extra=report.extra,
+        extra=extra,
         scanner_version=report.scanner_version,
     )
 
@@ -206,6 +223,7 @@ def merge_suppressions(left: SuppressionSet, right: SuppressionSet) -> Suppressi
         types=left.types | right.types,
         signatures=left.signatures | right.signatures,
         source_contains=[*left.source_contains, *right.source_contains],
+        rules=[*left.rules, *right.rules],
     )
 
 
@@ -240,7 +258,7 @@ def _from_yaml(text: str) -> SuppressionSet:
           - id: "..."                 # optional; derived if absent
             detector: "leak.<id>"     # Detector.canonical_id; required if no source_contains
             fingerprint: "klfp1_..."  # optional stable finding fingerprint
-            source_contains: "..."    # optional
+            source_contains: "..."    # optional; with detector/type, all must match
             reason: "..."             # required
             owner: "@user"            # required
             expires_at: "YYYY-MM-DD"  # required (≤ 90 days from signed_at)
@@ -301,12 +319,12 @@ def _from_yaml(text: str) -> SuppressionSet:
             suppressions.ids.add(str(raw_entry["id"]).strip())
         if raw_entry.get("fingerprint"):
             suppressions.fingerprints.add(str(raw_entry["fingerprint"]).strip())
-        if raw_entry.get("detector"):
-            suppressions.detector_ids.add(str(raw_entry["detector"]).strip())
-        if raw_entry.get("type"):
-            suppressions.types.add(str(raw_entry["type"]).strip())
-        if raw_entry.get("source_contains"):
-            suppressions.source_contains.append(str(raw_entry["source_contains"]).strip())
+        if not raw_entry.get("fingerprint"):
+            _add_rule(suppressions, {
+                "detector_id": raw_entry.get("detector"),
+                "type": raw_entry.get("type"),
+                "source_contains": raw_entry.get("source_contains"),
+            })
         if raw_entry.get("signature"):
             suppressions.signatures.add(str(raw_entry["signature"]).strip())
 
@@ -396,30 +414,37 @@ def is_suppressed(finding: Finding, suppressions: SuppressionSet) -> bool:
         return True
     if finding.fingerprint and finding.fingerprint in suppressions.fingerprints:
         return True
-    if finding.detector_id in suppressions.detector_ids:
+    if _matches_detector(finding, suppressions.detector_ids):
         return True
-    # Honor detector id_aliases: a suppression that references an old detector
-    # ID still matches after a rename. Lazy import to avoid a circular dep.
-    if suppressions.detector_ids:
-        try:
-            from .detectors import DETECTORS  # local import
-
-            for detector in DETECTORS:
-                if finding.detector_id != detector.canonical_id:
-                    continue
-                for alias in detector.canonical_id_aliases:
-                    if alias in suppressions.detector_ids:
-                        return True
-                break
-        except Exception:  # pragma: no cover — defensive
-            pass
     if finding.type in suppressions.types:
         return True
     if finding_signature(finding) in suppressions.signatures:
         return True
 
     source = finding.source.lower()
-    return any(part.lower() in source for part in suppressions.source_contains)
+    return (any(part.lower() in source for part in suppressions.source_contains)
+            or any(_matches_rule(finding, rule) for rule in suppressions.rules))
+
+
+def _matches_rule(finding: Finding, rule: Dict[str, str]) -> bool:
+    return (("detector_id" not in rule or _matches_detector(finding, {rule["detector_id"]}))
+            and ("type" not in rule or finding.type == rule["type"])
+            and ("source" not in rule or finding.source == rule["source"])
+            and ("source_contains" not in rule or rule["source_contains"].lower() in finding.source.lower()))
+
+
+def _matches_detector(finding: Finding, detector_ids: Set[str]) -> bool:
+    if finding.detector_id in detector_ids:
+        return True
+    # A suppression that names an old detector ID still matches after a rename.
+    # Lazy import to avoid a circular dependency.
+    if detector_ids:
+        from .detectors import DETECTORS
+
+        for detector in DETECTORS:
+            if finding.detector_id == detector.canonical_id:
+                return any(alias in detector_ids for alias in detector.canonical_id_aliases)
+    return False
 
 
 def finding_signature(finding: Finding) -> str:
@@ -463,6 +488,8 @@ def _from_lines(lines: Iterable[str]) -> SuppressionSet:
         if not line or line.startswith("#"):
             continue
         key, value = _split_line_rule(line)
+        if not value:
+            raise ValueError(f"Suppression rule has no value: {line!r}")
         if key == "id":
             suppressions.ids.add(value)
         elif key == "detector":
@@ -490,12 +517,21 @@ def _add_items(suppressions: SuppressionSet, items: Iterable[Any], baseline_mode
 
         _add_optional(suppressions.ids, item.get("id"))
         _add_optional(suppressions.fingerprints, item.get("fingerprint"))
-        _add_optional(suppressions.detector_ids, item.get("detector_id"))
-        _add_optional(suppressions.types, item.get("type"))
         _add_optional(suppressions.signatures, _signature_from_dict(item))
-        _add_optional(suppressions.source_contains, item.get("source_contains"))
-        if baseline_mode:
-            _add_optional(suppressions.source_contains, item.get("source"))
+        if item.get("fingerprint"):
+            continue
+        if not baseline_mode:
+            _add_rule(suppressions, {key: item.get(key) for key in ("detector_id", "type", "source_contains")})
+        elif item.get("detector_id") and item.get("source"):
+            # Without a fingerprint a finding cannot be recognised across runs,
+            # so accept the same detector in the same file and nothing wider.
+            _add_rule(suppressions, {"detector_id": item["detector_id"], "source": item["source"]})
+
+
+def _add_rule(suppressions: SuppressionSet, fields: Dict[str, Any]) -> None:
+    rule = {key: str(value).strip() for key, value in fields.items() if value and str(value).strip()}
+    if rule:
+        suppressions.rules.append(rule)
 
 
 def _signature_from_dict(item: Dict[str, Any]) -> Optional[str]:
