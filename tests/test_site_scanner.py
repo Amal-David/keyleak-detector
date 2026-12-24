@@ -342,6 +342,26 @@ class ScanSiteTests(unittest.TestCase):
         self.assertEqual(report.extra["coverage"]["failed"], 1)
         self.assertIn("DNS rebinding", report.extra["coverage_limitations"][0])
 
+    def test_dead_link_in_a_crawl_does_not_make_the_site_incomplete(self):
+        def scan(bad_status):
+            def fake_scan(url, **kwargs):
+                status = bad_status if url.endswith("/old") else 200
+                report = ScanReport(target=url, scan_mode="browser", findings=[])
+                report.extra["http_status"] = status
+                report.extra["coverage"] = build_coverage(
+                    "browser page", 1, int(status == 200), failed=int(status != 200),
+                )
+                return report
+
+            crawl = ss.CrawlResult(pages=["https://example.com/", "https://example.com/old"])
+            with mock.patch.object(ss, "discover_subdomains", lambda d, **k: ["example.com"]), \
+                 mock.patch.object(ss, "crawl_pages", lambda hosts, **k: crawl), \
+                 mock.patch.object(ss, "run_browser_scan", fake_scan):
+                return ss.scan_site("example.com", offline=True)
+
+        self.assertFalse(coverage_is_incomplete(scan(404).extra["coverage"]))
+        self.assertTrue(coverage_is_incomplete(scan(403).extra["coverage"]))
+
     def test_site_coverage_includes_crawl_and_page_egress_blocks(self):
         crawl_blocked = ss.BlockedRequestSummary()
         crawl_blocked.record("https://example.com/private?token=crawl-secret")

@@ -476,6 +476,20 @@ class AuditRunTests(unittest.TestCase):
         self.assertEqual(report.verdict["status"], "REVIEW")
         self.assertIn("preflight", report.extra["audit_coverage"]["incomplete_phase_ids"])
 
+    def test_findings_hidden_by_default_paths_are_counted(self):
+        finding = _fake_finding()
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "repo"
+            target.mkdir()
+            finding.source = str(target / "tests" / "a.js")
+            finding.detector_id = "leak.database_url"
+            with mock.patch.object(audit, "run_doctor", return_value=[]), \
+                 mock.patch.object(audit, "scan_path", return_value=ScanReport(str(target), "local", [finding])):
+                report = run_audit(AuditOptions(str(target), out_dir=str(Path(tmp) / "audit")))
+
+        self.assertEqual(report.findings, [])
+        self.assertEqual(report.extra["hidden_by_default"], {finding.severity: 1})
+
     def test_baseline_suppression_is_reflected_in_artifacts(self):
         finding = _fake_finding()
         with tempfile.TemporaryDirectory() as tmp:

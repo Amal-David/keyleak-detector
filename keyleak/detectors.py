@@ -679,7 +679,7 @@ DETECTORS = [
         "secret_in_logs_lead",
         # A secret-named value passed to a log call. String literals are skipped so
         # wording such as "token refreshed" does not count as a logged secret.
-        r"(?:console\.(?:log|debug|info|warn|error)|\blogger\.(?:debug|info|warn|error)|(?<![\w.])print)\s*\((?:(?:\"[^\"\n]*\"|'[^'\n]*'|[^\"'`\n;)]){0,120}?(?:\bf(?:\"[^\"{\n]*|'[^'{\n]*)\{|`[^`$\n]*\$\{)?[^\"'`\n;){}]{0,60}?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
+        r"(?:console\.(?:log|debug|info|warn|error)|\blogger\.(?:debug|info|warn|error)|(?<![\w.])print)\s*\((?:(?:\"[^\"\n]*\"|'[^'\n]*'|[^\"'`\n;)]){0,180}?(?:(?:\bf(?:\"[^\"{\n]*|'[^'{\n]*)\{|`[^`$\n]*\$\{)[^\"'`\n;){}]{0,60}?)?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
         "medium",
         "Secret-in-logs lead found.",
         "Remove secrets from logs, redact sensitive fields at the logger boundary, and rotate any value that may already have been written.",

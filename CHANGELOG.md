@@ -24,7 +24,10 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   of that type in the repository.
 - Allowlist entries that set several of `detector`, `type` and
   `source_contains` apply only where all of them match. An empty rule such as
-  `source:` is an error; it used to suppress everything.
+  `source:` is an error; it used to suppress everything. An entry with a
+  `fingerprint` matches only that finding and needs
+  `KEYLEAK_FINDING_FINGERPRINT_KEY` to be set; before, its `detector` hid every
+  finding of that type.
 
 ### Fixed
 

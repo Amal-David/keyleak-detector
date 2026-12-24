@@ -147,14 +147,13 @@ class SuppressionSet:
     rules: List[Dict[str, str]] = field(default_factory=list)
 
 
-def _in_default_path(finding: Finding, target: str) -> bool:
+def _in_default_path(finding: Finding, root: Path) -> bool:
     if "://" in finding.source:
         return False
     if finding.detector_id.startswith("baas.supabase_") and finding.evidence.redacted_value.startswith("catalog:"):
         return False
     path = Path(finding.source)
     if path.is_absolute():
-        root = Path(target).resolve()
         try:
             path = path.resolve().relative_to(root)
         except ValueError:
@@ -186,8 +185,9 @@ def apply_suppressions(
     if apply_defaults:
         hidden = Counter(extra.get("hidden_by_default") or {})
         visible = []
+        root = Path(report.target).resolve()
         for finding in findings:
-            if not _in_default_path(finding, report.target):
+            if not _in_default_path(finding, root):
                 visible.append(finding)
             elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS:
                 hidden[finding.severity] += 1

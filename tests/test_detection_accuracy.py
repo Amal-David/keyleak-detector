@@ -38,6 +38,7 @@ KEYS = {
     "private_key": "-----BEGIN RSA PRIV" + "ATE KEY-----\\n" + _chars(200)
     + "\\n-----END RSA PRIV" + "ATE KEY-----",
     "database_url": "postgres" + "://svc:" + _chars(20) + "@db.prod-acme.com:5432/main",
+    "http_basic_auth": "https" + "://admin:" + _chars(16) + "@api.prod-acme.com/v1",
 }
 
 FILES = {
@@ -141,12 +142,18 @@ class RecallTests(unittest.TestCase):
                 code, report = _scan(root)
                 base = Path(root).resolve()
                 found = {
-                    Path(finding["source"]).resolve().relative_to(base).parts[0]
-                    for finding in report["findings"]
-                    if finding["type"] == Path(finding["source"]).resolve().relative_to(base).parts[0]
+                    finding["type"] for finding in report["findings"]
+                    if finding["severity"] in {"critical", "high"}
+                    and finding["type"] == Path(finding["source"]).resolve().relative_to(base).parts[0]
                 }
                 self.assertEqual(set(KEYS) - found, set())
                 self.assertEqual(code, 2)
+
+    def test_google_key_is_critical_unless_used_in_a_browser_context(self):
+        for name in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as root:
+                _write(root, ".env", f'{name}={KEYS["gemini_api_key"]}\n')
+                self.assertEqual(_scan(root)[0], 2)
 
     def test_lead_rules_still_report_risky_code(self):
         detectors = {detector.id: detector for detector in DETECTORS}

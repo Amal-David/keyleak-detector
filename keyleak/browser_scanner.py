@@ -1011,6 +1011,7 @@ def run_browser_scan(
         reasons=coverage_reasons,
     )
     report.extra["coverage_incomplete"] = coverage_is_incomplete(report.extra["coverage"])
+    report.extra["http_status"] = response.status if response is not None else None
     report.extra["egress_blocked_requests"] = egress_blocked.to_dict()
     report.extra["coverage_limitations"] = [
         "DNS checks are preflight only and do not pin connection IPs; DNS rebinding between resolution and connect remains possible."
@@ -1151,7 +1152,7 @@ def evaluate_findings_payload(
     baas_prober: Optional[Any] = None,
 ) -> ScanReport:
     run_salt = new_run_salt()
-    findings = [_to_finding(entry, target_url, run_salt) for entry in raw_findings or []]
+    findings = _merge_page_findings(raw_findings or [], [], target_url, run_salt)
     baas_findings = _run_baas_validation(raw_findings, baas_extraction, baas_validate, baas_prober)
     findings.extend(baas_findings)
     return build_report(

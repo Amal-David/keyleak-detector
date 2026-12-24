@@ -235,7 +235,7 @@ def _coverage_lines(payload: Dict[str, Any]) -> List[str]:
             database_lines.append(f"Database audit ({provider}): {status} — {detail}")
     hidden = payload.get("hidden_by_default")
     if isinstance(hidden, dict) and hidden:
-        counts = ", ".join(f"{hidden[name]} {name}" for name in ("critical", "high", "medium", "low", "info") if hidden.get(name))
+        counts = ", ".join(f"{hidden[name]} {name}" for name in sorted(SEVERITY_ORDER, key=SEVERITY_ORDER.get, reverse=True) if hidden.get(name))
         database_lines.append(f"Hidden by default (test, example, docs and compose paths): {counts}. "
                               "Use --no-default-suppressions to list them.")
     coverage = payload.get("coverage")

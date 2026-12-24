@@ -12,6 +12,7 @@ import os
 import re
 import shlex
 import tempfile
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -358,6 +359,9 @@ def run_audit(options: AuditOptions) -> ScanReport:
         "next_probes": next_probes,
     })
 
+    hidden = sum((Counter(source.extra.get("hidden_by_default") or {}) for source in source_reports), Counter())
+    if hidden:
+        report.extra["hidden_by_default"] = dict(hidden)
     try:
         report = apply_suppressions(
             report,

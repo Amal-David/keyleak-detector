@@ -731,7 +731,9 @@ def scan_site(
                     target_guard=target_guard,
                 )
                 page_coverage = report.extra.get("coverage")
-                if page_coverage is not None and coverage_is_incomplete(page_coverage):
+                # A dead link met while crawling is not an unscanned page.
+                dead_link = total > 1 and report.extra.get("http_status") in {404, 410}
+                if page_coverage is not None and not dead_link and coverage_is_incomplete(page_coverage):
                     reasons = page_coverage.get("reasons") if isinstance(page_coverage, dict) else None
                     valid_reasons = []
                     if isinstance(reasons, list):

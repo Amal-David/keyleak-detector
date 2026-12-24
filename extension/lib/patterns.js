@@ -971,7 +971,7 @@ const PATTERN_DEFINITIONS = [
     "id": "secret_in_logs_lead",
     "min_match_length": 12,
     "pack": "leak",
-    "pattern": "(?:console\\.(?:log|debug|info|warn|error)|\\blogger\\.(?:debug|info|warn|error)|(?<![\\w.])print)\\s*\\((?:(?:\\\"[^\\\"\\n]*\\\"|'[^'\\n]*'|[^\\\"'`\\n;)]){0,120}?(?:\\bf(?:\\\"[^\\\"{\\n]*|'[^'{\\n]*)\\{|`[^`$\\n]*\\$\\{)?[^\\\"'`\\n;){}]{0,60}?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
+    "pattern": "(?:console\\.(?:log|debug|info|warn|error)|\\blogger\\.(?:debug|info|warn|error)|(?<![\\w.])print)\\s*\\((?:(?:\\\"[^\\\"\\n]*\\\"|'[^'\\n]*'|[^\\\"'`\\n;)]){0,180}?(?:(?:\\bf(?:\\\"[^\\\"{\\n]*|'[^'{\\n]*)\\{|`[^`$\\n]*\\$\\{)[^\\\"'`\\n;){}]{0,60}?)?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
     "references": [],
     "remediation": "Remove secrets from logs, redact sensitive fields at the logger boundary, and rotate any value that may already have been written.",
     "severity": "medium",
