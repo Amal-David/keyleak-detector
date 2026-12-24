@@ -43,6 +43,18 @@ test('scans that finish together on a new page keep every finding, and the repor
     assert.deepEqual(findings.map(finding => finding.raw_value).sort(), keys.slice(0, 4).sort());
     assert.equal(report.target, 'https://app.acme.dev/page');
     assert.equal(report.verdict.status, 'BLOCK_SHIP');
+
+    // Following a link from a provider's site: the data belongs to the page it opens.
+    const navigation = {
+      tabId: 7, type: 'main_frame', initiator: 'https://github.com', statusCode: 200,
+      url: `https://app.acme.dev/start?key=${keys[4]}`,
+    };
+    const headerKey = `${keys[4]}X`;
+    await listeners['before-headers']({ ...navigation, requestHeaders: [] });
+    await listeners['headers-received']({ ...navigation, responseHeaders: [{ name: 'x-debug', value: headerKey }] });
+    await new Promise(resolve => setTimeout(resolve, 100));
+    const after = (await send({ action: 'get_findings' })).findings.map(finding => finding.raw_value);
+    assert(after.includes(keys[4]) && after.includes(headerKey));
   } finally {
     delete globalThis.chrome;
   }
