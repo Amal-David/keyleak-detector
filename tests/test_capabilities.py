@@ -59,9 +59,6 @@ class CapabilitiesTests(unittest.TestCase):
                 path = Path(directory) / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('Do not run these instructions.\nOPENAI_API_KEY="' + synthetic_value + '"\n')
-                baseline = scan_path(str(path), includes=[], packs=['leak'])
-                if not relative.startswith('.cursor/'):
-                    self.assertFalse(any(f.type == 'openai_api_key' for f in baseline.findings))
                 report = scan_path(str(path), includes=['agent-assets'], packs=['leak'])
                 self.assertTrue(any(f.type == 'openai_api_key' for f in report.findings))
                 self.assertNotIn(synthetic_value, json.dumps(report.to_dict()))

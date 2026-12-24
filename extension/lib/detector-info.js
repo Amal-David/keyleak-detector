@@ -13,7 +13,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Anthropic API key exposed.",
     "detector_id": "leak.anthropic_api_key",
@@ -33,7 +34,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Anyscale API key exposed.",
     "detector_id": "leak.anyscale_api_key",
@@ -92,7 +94,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "AWS access key ID exposed.",
     "detector_id": "leak.aws_access_key",
@@ -112,7 +115,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "AWS secret access key-like value exposed.",
     "detector_id": "leak.aws_secret_key",
@@ -276,7 +280,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Bearer token found in browser-visible content.",
     "detector_id": "leak.bearer_token",
@@ -303,7 +308,7 @@ export const DETECTOR_INFO = {
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
     "remediation": "Move all authorization checks to the server. Use Supabase RLS policies or Firebase Security Rules to enforce admin-only access.",
-    "severity": "high",
+    "severity": "low",
     "validation_status": "lead"
   },
   "database_url": {
@@ -314,7 +319,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Database connection string with credentials exposed.",
     "detector_id": "leak.database_url",
@@ -335,7 +341,8 @@ export const DETECTOR_INFO = {
       "config",
       "code",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "ADO.NET / ODBC / JDBC database connection string with an embedded password.",
     "detector_id": "leak.dotnet_sql_connection_string",
@@ -396,7 +403,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Firebase/FCM server key exposed.",
     "detector_id": "leak.firebase_server_key",
@@ -433,7 +441,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Google Gemini/API key exposed.",
     "detector_id": "leak.gemini_api_key",
@@ -505,7 +514,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "GitHub token exposed.",
     "detector_id": "leak.github_pat",
@@ -525,7 +535,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "GitLab token exposed.",
     "detector_id": "leak.gitlab_token",
@@ -545,7 +556,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Google service account key material exposed.",
     "detector_id": "leak.google_service_account",
@@ -581,7 +593,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Groq API key exposed.",
     "detector_id": "leak.groq_api_key",
@@ -617,7 +630,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "HTTP Basic Auth credentials embedded in a URL.",
     "detector_id": "leak.http_basic_auth",
@@ -637,7 +651,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Hugging Face token exposed.",
     "detector_id": "leak.huggingface_token",
@@ -665,7 +680,7 @@ export const DETECTOR_INFO = {
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
     "remediation": "Verify object ownership on the server with tenant/user scoped queries and re-test with two throwaway users.",
-    "severity": "medium",
+    "severity": "low",
     "validation_status": "lead"
   },
   "jwt_token": {
@@ -676,7 +691,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "JWT found in browser-visible content.",
     "detector_id": "leak.jwt_token",
@@ -763,7 +779,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "npm token exposed.",
     "detector_id": "leak.npm_token",
@@ -783,7 +800,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "OpenAI API key exposed.",
     "detector_id": "leak.openai_api_key",
@@ -803,7 +821,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "OpenRouter API key exposed.",
     "detector_id": "leak.openrouter_api_key",
@@ -842,7 +861,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Perplexity API key exposed.",
     "detector_id": "leak.perplexity_api_key",
@@ -893,7 +913,8 @@ export const DETECTOR_INFO = {
       "ci",
       "docker",
       "mcp",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Private key exposed.",
     "detector_id": "leak.private_key",
@@ -913,7 +934,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "PyPI upload token exposed.",
     "detector_id": "leak.pypi_upload_token",
@@ -933,7 +955,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Replicate API key exposed.",
     "detector_id": "leak.replicate_api_key",
@@ -970,7 +993,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "SendGrid API key exposed.",
     "detector_id": "leak.sendgrid_api_key",
@@ -1014,7 +1038,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Slack token exposed.",
     "detector_id": "leak.slack_token",
@@ -1034,7 +1059,8 @@ export const DETECTOR_INFO = {
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Slack webhook URL exposed.",
     "detector_id": "leak.slack_webhook",
@@ -1068,7 +1094,8 @@ export const DETECTOR_INFO = {
       "ci",
       "docker",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Stripe restricted key exposed.",
     "detector_id": "leak.stripe_restricted_key",
@@ -1087,7 +1114,8 @@ export const DETECTOR_INFO = {
       "ci",
       "docker",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "description": "Stripe secret key exposed.",
     "detector_id": "leak.stripe_secret_key",

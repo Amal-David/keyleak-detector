@@ -10,6 +10,7 @@ from .detectors import DETECTORS, Detector, detectors_for_packs, normalize_packs
 
 
 EXTENSION_PATTERN_FLAGS = "gim"
+CASE_SENSITIVE_PATTERN_FLAGS = "gm"
 
 
 class IncompatibleExtensionPattern(ValueError):
@@ -74,7 +75,7 @@ def extension_pattern_payload(detectors: Optional[Iterable[Detector]] = None, pa
                 "detector_id": detector.canonical_id,
                 "finding_type": detector.result_type,
                 "pattern": detector.pattern,
-                "flags": EXTENSION_PATTERN_FLAGS,
+                "flags": CASE_SENSITIVE_PATTERN_FLAGS if detector.case_sensitive else EXTENSION_PATTERN_FLAGS,
                 "severity": detector.severity,
                 "description": detector.description,
                 "remediation": detector.remediation,

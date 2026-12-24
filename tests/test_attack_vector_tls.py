@@ -29,3 +29,17 @@ class AttackVectorTLSTests(unittest.TestCase):
             scanner._check_tls_posture("example.test", "https://example.test/")
             self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_3)
         self.assertEqual(findings, [])
+
+
+class AdminEndpointTests(unittest.TestCase):
+    def _paths(self, status_for):
+        session = mock.Mock()
+        session.get.side_effect = lambda url, **_kwargs: mock.MagicMock(status_code=status_for(url))
+        findings = scanner._check_admin_endpoints("https://app.example", session, float("inf"))
+        return [finding["url"] for finding in findings]
+
+    def test_catch_all_responses_are_not_admin_pages(self):
+        self.assertEqual(self._paths(lambda _url: 200), [])
+
+    def test_admin_page_that_differs_from_a_missing_path_is_reported(self):
+        self.assertEqual(self._paths(lambda url: 200 if url.endswith("/admin") else 404), ["https://app.example/admin"])

@@ -181,6 +181,9 @@ invocation remains incomplete even when custom properties are absent. A mixed
 multi-run import retains all findings and per-run metadata, summarizes coverage
 in units of runs, and leaves its single producer version unknown.
 
+`hidden_by_default` is present when the default path rules hid findings. It maps
+each severity to the number hidden.
+
 Diff reports and suppression filtering preserve the current report's coverage
 and producer version, including unknown legacy versions. Zero new findings must
 not hide an incomplete current scan.

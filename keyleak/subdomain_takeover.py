@@ -40,7 +40,6 @@ TAKEOVER_FINGERPRINTS: Dict[str, List[str]] = {
     "Pantheon": ["The gods are wise, but do not know of the site which you seek"],
     "Cargo": ["If you're moving your domain away from Cargo"],
     "Help Scout": ["No settings were found for this company"],
-    "Unbounce": ["The requested URL was not found on this server"],
     "Azure": ["404 Web Site not found"],
     "Netlify": ["Not Found - Request ID"],
 }

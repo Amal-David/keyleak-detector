@@ -12,6 +12,8 @@ Each detector needs:
 - `description`: what was found
 - `remediation`: what the user should do next
 - `categories`: where the detector applies, such as `env`, `mcp`, `ci`, `docker`, `sourcemaps`, or `logs`
+- `text` in `categories`: runs the rule on every text file; use it for credentials
+- `case_sensitive`: set it for tokens with a fixed-case prefix, such as `AKIA`
 
 Local file detectors live in `keyleak/detectors.py`.
 
@@ -31,6 +33,9 @@ Avoid detectors that only match variable names like `apiKey`, `token`, or `secre
 
 1. Add a fixture under `fixtures/`.
 2. Add or update a `unittest` case under `tests/`.
+   `tests/test_detection_accuracy.py` checks recall per file type and false alarms
+   through the CLI: add a benign sample there for a broad rule. After changing a
+   detector, run `python3 scripts/generate_extension_patterns.py`.
 3. Run:
 
 ```bash

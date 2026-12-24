@@ -279,8 +279,10 @@ the **evidence snippet and the live context** before reporting a finding as real
   Security Rules** are locked down — the public key is only dangerous if it's
   unrestricted or the rules are open.
 - **Fixture / example / test paths.** `.env.example`, `/fixtures/`, `/tests/`,
-  `docker-compose.yml` and similar are suppressed by default. Use
-  `--no-default-suppressions` to see them; don't report them as live leaks.
+  `docker-compose.yml` and similar are hidden by default, and the report says how
+  many findings that covers. Use `--no-default-suppressions` to see them; don't
+  report them as live leaks. Provider-shaped keys there are shown at medium
+  severity: check whether each one is live.
 - **Same secret on many pages.** Check `provenance` — one bundled key reused across N
   routes is one finding, not N.
 
@@ -293,7 +295,9 @@ When in doubt, fetch the live URL and look at the surrounding code before escala
 - `--allowlist <file>` — suppress known-OK findings (JSON or line-based;
   `keyleak-allowlist.yaml` is the repo default).
 - `--baseline <prev-report.json>` — suppress everything already present in a previous
-  report, so you only see *new* exposures (pairs well with `keyleak diff`).
+  report, so you only see *new* exposures (pairs well with `keyleak diff`). Set
+  `KEYLEAK_FINDING_FINGERPRINT_KEY` for both runs to match individual keys; without
+  it, a baselined finding covers the same detector in the same file.
 - `--no-default-suppressions` — turn OFF the built-in fixture-path suppressions.
 
 ---

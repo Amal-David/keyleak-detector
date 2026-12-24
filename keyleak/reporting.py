@@ -233,6 +233,11 @@ def _coverage_lines(payload: Dict[str, Any]) -> List[str]:
             if not isinstance(detail, str):
                 detail = "details unavailable (malformed metadata)"
             database_lines.append(f"Database audit ({provider}): {status} — {detail}")
+    hidden = payload.get("hidden_by_default")
+    if isinstance(hidden, dict) and hidden:
+        counts = ", ".join(f"{hidden[name]} {name}" for name in ("critical", "high", "medium", "low", "info") if hidden.get(name))
+        database_lines.append(f"Hidden by default (test, example, docs and compose paths): {counts}. "
+                              "Use --no-default-suppressions to list them.")
     coverage = payload.get("coverage")
     if not isinstance(coverage, dict):
         return database_lines
@@ -624,7 +629,7 @@ def format_sarif(report: ScanReport) -> str:
                     for key in (
                         "schema_version", "scanner_version", "coverage_status", "fingerprint_metadata",
                         "target", "scan_mode", "generated_at", "retest_command", "coverage",
-                        "audit_coverage", "inventory", "scan_manifest", "database_audits",
+                        "audit_coverage", "inventory", "hidden_by_default", "scan_manifest", "database_audits",
                         "sarif_run_metadata", "sarif_execution_failed",
                     )
                     if key in payload

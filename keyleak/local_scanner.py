@@ -56,6 +56,13 @@ SKIP_DIRS = {
     "venv",
     ".venv",
 }
+NON_TEXT_SUFFIXES = {
+    ".7z", ".a", ".apk", ".avi", ".avif", ".bin", ".bmp", ".bz2", ".class", ".db", ".dex", ".dll", ".dmg",
+    ".dylib", ".eot", ".exe", ".gif", ".gz", ".heic", ".icns", ".ico", ".ipa", ".jar", ".jpeg", ".jpg",
+    ".mov", ".mp3", ".mp4", ".o", ".ogg", ".otf", ".pdf", ".png", ".pyc", ".so", ".sqlite", ".tar",
+    ".tgz", ".tif", ".tiff", ".ttf", ".wasm", ".wav", ".webm", ".webp", ".whl", ".woff", ".woff2",
+    ".xz", ".zip", ".zst",
+}
 SKIP_GENERATED_FILE_SUFFIXES = {
     "extension/lib/detector-info.js",
     "extension/lib/patterns.js",
@@ -460,22 +467,13 @@ def scan_text(
             # L.4 — Local-dev URL guard: skip findings whose hostname is loopback / .local / .test.
             if _is_local_dev_url(raw_value):
                 continue
+            if detector.id in {"database_url", "http_basic_auth"} and _is_placeholder_url_login(match.group(0)):
+                continue
             # Q.1 — Shannon-entropy filter: dictionary-word matches like
             # `sk-indigo-twilight-color-1` (Skeleton UI class names) shouldn't
             # trip credential detectors.
             min_entropy = getattr(detector, "min_entropy", None)
             if min_entropy is not None and _shannon_entropy(raw_value) < min_entropy:
-                continue
-            # Q.7 — basic-auth localhost guard: the L.4 generic check misses
-            # `https://localhost:'...@` substrings in minified JS where the
-            # "port" isn't a clean number. Check the user portion directly.
-            if detector.id == "http_basic_auth" and _is_basic_auth_localhost(raw_value):
-                continue
-            # Q.11 — extend the template-string guard to http_basic_auth.
-            # Workflow YAML / install scripts often contain
-            # ``http://${USER}:${PASSWORD}@host`` shapes that are interpolated
-            # at runtime, not actual creds.
-            if detector.id == "http_basic_auth" and any(m in str(raw_value) for m in _TEMPLATE_MARKERS):
                 continue
             # Q.8 — bearer/secret tokens that literally start with a "public"
             # prefix are by definition public.
@@ -796,9 +794,34 @@ def _categories_for_file(path: Path, includes: Sequence[str], root: Optional[Pat
     }
 
     categories = [include for include in requested if checks.get(include, False)]
+    if "text" in requested and _is_text_file(path, already_selected=bool(categories)):
+        categories.append("text")
     if "agent-assets" in categories:
         categories = sorted(set(categories).union(categories_for_packs(("leak",))))
     return categories
+
+
+def _is_text_file(path: Path, *, already_selected: bool) -> bool:
+    """Whether credential rules should read this file, whatever its name.
+
+    A file no other category selects must be regular, within the size limit and
+    free of NUL bytes, so a large data file or an unnamed binary stays an
+    inventory exclusion instead of making the whole scan incomplete.
+    """
+    if path.suffix.lower() in NON_TEXT_SUFFIXES:
+        return False
+    if already_selected:
+        return True
+    try:
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_FILE_BYTES:
+            return False
+        with path.open("rb") as handle:
+            return b"\0" not in handle.read(8192)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True  # scan_file records the read failure
 
 
 def _effective_includes(includes: Sequence[str], packs: Tuple[str, ...]) -> Tuple[str, ...]:
@@ -919,40 +942,25 @@ def _is_local_dev_url(value: object) -> bool:
     return bool(_LOCAL_DEV_HOST_RE.search(text))
 
 
-# Q.7 — basic-auth-specific localhost guard. The L.4 generic regex requires a
-# clean port + path tail, which the minified-JS substrings on workos /
-# materialize / glean don't have (e.g., `https://localhost:'...@`). Check the
-# user portion of the matched ``http://USER:PASS@`` block directly.
-_BASIC_AUTH_USER_RE = re.compile(
-    r"https?://(?P<user>[^:@/\s]+):",
-    re.IGNORECASE,
-)
-_BASIC_AUTH_LOCAL_USERS = {
-    "localhost", "127.0.0.1", "0.0.0.0", "::1",
-    "host.docker.internal",
-}
+# A login whose password is interpolated or masked at runtime, or whose host is
+# reserved for documentation (RFC 2606) or local use, cannot be a leaked one.
+_URL_LOGIN_RE = re.compile(r"://[^:@/\s]*:(?P<password>[^@\s]+)@(?P<host>[A-Za-z0-9.-]+)")
+_INTERPOLATED_VALUE_RE = re.compile(r"\$\{?[A-Za-z_]\w*\}?|\$\(.*|\{.*\}|<.*>|%\w+%|%[sd]|\*+|\[.*\]|\.{3,}")
+_DOCUMENTATION_HOST_RE = re.compile(r"(?:^|\.)example(?:\.(?:com|org|net))?$", re.IGNORECASE)
 
 
-def _is_basic_auth_localhost(value: object) -> bool:
-    """Check whether the captured value (either the bare user portion captured
-    by the basic-auth regex, or the full ``http://...@`` URL) refers to a
-    loopback / local-dev host."""
-
-    text = str(value or "").strip().lower()
-    # Case 1: scanner passed in the captured-user group directly.
-    if text in _BASIC_AUTH_LOCAL_USERS:
-        return True
-    if text.endswith((".local", ".test", ".localhost", ".lan", ".invalid")):
-        return True
-    # Case 2: scanner passed in the full ``http://USER:PASS@`` block.
-    match = _BASIC_AUTH_USER_RE.search(text)
-    if match:
-        user = (match.group("user") or "").strip().lower()
-        if user in _BASIC_AUTH_LOCAL_USERS:
-            return True
-        if user.endswith((".local", ".test", ".localhost", ".lan", ".invalid")):
-            return True
-    return False
+def _is_placeholder_url_login(value: str) -> bool:
+    match = _URL_LOGIN_RE.search(value)
+    if not match:
+        return False
+    password = match.group("password")
+    return bool(
+        _is_local_dev_url(match.group(0))
+        or _DOCUMENTATION_HOST_RE.search(match.group("host"))
+        or _INTERPOLATED_VALUE_RE.fullmatch(password)
+        or any(marker in password for marker in _TEMPLATE_MARKERS)
+        or password.lower() in _PLACEHOLDER_DB_PASSWORDS
+    )
 
 
 # Q.8 — values that announce themselves as public (``public_key_*``, ``pk_*``,
@@ -977,11 +985,6 @@ def _has_public_prefix(value: object) -> bool:
 # fully suppress because un-restricted server keys *do* leak this way too.
 _CLIENT_SIDE_AIZA_MARKERS = (
     "firebaseConfig",
-    "firebase_config",
-    "apiKey",
-    "api_key",
-    "google_api_key",
-    "googleapikey",
     "gapi.client",
     "maps.googleapis.com",
     "googleapis.com/maps",
@@ -989,22 +992,11 @@ _CLIENT_SIDE_AIZA_MARKERS = (
     "googletagmanager.com",
     "googletagservices",
     "firebaseapp",
-    "appsforyourdomain",
     "youtube.googleapis.com",
     "GoogleAnalyticsObject",
-    "ga(",
     "gtag(",
     "fbq(",
-    # Q.12 — OAuth + GIS markers (Google Identity Services).
-    "apps.googleusercontent.com",
-    "google_client_id",
-    "google_project_id",
-    "drive_import",
-    "google_drive",
-    "googledrive",
     "google.accounts.id",
-    "accounts.google.com",
-    "GIS_CLIENT_ID",
 )
 
 

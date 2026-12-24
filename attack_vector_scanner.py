@@ -7,6 +7,7 @@ import socket
 import ssl
 import subprocess
 import time
+import uuid
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urljoin, urlparse
 
@@ -532,6 +533,13 @@ def _check_admin_endpoints(
     deadline: float,
 ) -> List[Dict[str, Any]]:
     findings: List[Dict[str, Any]] = []
+    # Single-page apps and login walls answer every path the same way, so only
+    # an answer that differs from a path that cannot exist is evidence.
+    missing = _fetch_lightweight(session, f"{base_url.rstrip('/')}/{uuid.uuid4().hex}")
+    missing_status = None
+    if missing is not None:
+        missing_status = missing.status_code
+        missing.close()
     for path in ADMIN_ENDPOINTS:
         if time.monotonic() >= deadline:
             break
@@ -540,6 +548,8 @@ def _check_admin_endpoints(
         if not response:
             continue
         try:
+            if response.status_code == missing_status:
+                continue
             if response.status_code in {200, 204}:
                 severity = "medium"
             elif response.status_code in {301, 302}:

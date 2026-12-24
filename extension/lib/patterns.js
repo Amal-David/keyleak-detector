@@ -13,13 +13,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "OpenAI API key exposed.",
     "detector_id": "leak.openai_api_key",
     "finding_type": "openai_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "openai_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -37,13 +38,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Anthropic API key exposed.",
     "detector_id": "leak.anthropic_api_key",
     "finding_type": "anthropic_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "anthropic_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -61,13 +63,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "OpenRouter API key exposed.",
     "detector_id": "leak.openrouter_api_key",
     "finding_type": "openrouter_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "openrouter_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -85,13 +88,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Google Gemini/API key exposed.",
     "detector_id": "leak.gemini_api_key",
     "finding_type": "gemini_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "gemini_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -109,13 +113,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Hugging Face token exposed.",
     "detector_id": "leak.huggingface_token",
     "finding_type": "huggingface_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "huggingface_token",
     "min_match_length": 8,
     "pack": "leak",
@@ -133,13 +138,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Replicate API key exposed.",
     "detector_id": "leak.replicate_api_key",
     "finding_type": "replicate_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "replicate_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -157,13 +163,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Perplexity API key exposed.",
     "detector_id": "leak.perplexity_api_key",
     "finding_type": "perplexity_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "perplexity_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -181,13 +188,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Anyscale API key exposed.",
     "detector_id": "leak.anyscale_api_key",
     "finding_type": "anyscale_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "anyscale_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -205,13 +213,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Groq API key exposed.",
     "detector_id": "leak.groq_api_key",
     "finding_type": "groq_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "groq_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -229,13 +238,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "GitHub token exposed.",
     "detector_id": "leak.github_pat",
     "finding_type": "github_pat",
-    "flags": "gim",
+    "flags": "gm",
     "id": "github_pat",
     "min_match_length": 8,
     "pack": "leak",
@@ -253,13 +263,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "AWS access key ID exposed.",
     "detector_id": "leak.aws_access_key",
     "finding_type": "aws_access_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "aws_access_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -277,7 +288,8 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "AWS secret access key-like value exposed.",
@@ -287,7 +299,7 @@ const PATTERN_DEFINITIONS = [
     "id": "aws_secret_key",
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\baws.{0,30}(?:secret|access).{0,20}[\\\"'\\s:=]+([A-Za-z0-9/+=]{40})",
+    "pattern": "\\baws.{0,30}(?:secret|access).{0,20}[\\\"'\\s:=]+(?![0-9a-f]{40}\\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
     "references": [],
     "remediation": "Rotate the AWS secret, review CloudTrail activity, and use IAM roles or a secret manager instead.",
     "severity": "critical",
@@ -301,7 +313,8 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Google service account key material exposed.",
@@ -325,13 +338,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Firebase/FCM server key exposed.",
     "detector_id": "leak.firebase_server_key",
     "finding_type": "firebase_server_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "firebase_server_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -348,13 +362,14 @@ const PATTERN_DEFINITIONS = [
       "ci",
       "docker",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Stripe secret key exposed.",
     "detector_id": "leak.stripe_secret_key",
     "finding_type": "stripe_secret_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "stripe_secret_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -371,13 +386,14 @@ const PATTERN_DEFINITIONS = [
       "ci",
       "docker",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Stripe restricted key exposed.",
     "detector_id": "leak.stripe_restricted_key",
     "finding_type": "stripe_restricted_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "stripe_restricted_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -395,13 +411,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Slack token exposed.",
     "detector_id": "leak.slack_token",
     "finding_type": "slack_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "slack_token",
     "min_match_length": 8,
     "pack": "leak",
@@ -419,7 +436,8 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Slack webhook URL exposed.",
@@ -443,13 +461,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "GitLab token exposed.",
     "detector_id": "leak.gitlab_token",
     "finding_type": "gitlab_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "gitlab_token",
     "min_match_length": 8,
     "pack": "leak",
@@ -467,17 +486,18 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "npm token exposed.",
     "detector_id": "leak.npm_token",
     "finding_type": "npm_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "npm_token",
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\bnpm_[A-Za-z0-9\\-_]{36}\\b",
+    "pattern": "\\bnpm_[A-Za-z0-9]{36}\\b",
     "references": [],
     "remediation": "Revoke the npm token and audit package publish activity.",
     "severity": "critical",
@@ -491,13 +511,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "SendGrid API key exposed.",
     "detector_id": "leak.sendgrid_api_key",
     "finding_type": "sendgrid_api_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "sendgrid_api_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -515,13 +536,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "PyPI upload token exposed.",
     "detector_id": "leak.pypi_upload_token",
     "finding_type": "pypi_upload_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "pypi_upload_token",
     "min_match_length": 8,
     "pack": "leak",
@@ -539,7 +561,8 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Database connection string with credentials exposed.",
@@ -564,7 +587,8 @@ const PATTERN_DEFINITIONS = [
       "config",
       "code",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "ADO.NET / ODBC / JDBC database connection string with an embedded password.",
@@ -590,13 +614,14 @@ const PATTERN_DEFINITIONS = [
       "ci",
       "docker",
       "mcp",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Private key exposed.",
     "detector_id": "leak.private_key",
     "finding_type": "private_key",
-    "flags": "gim",
+    "flags": "gm",
     "id": "private_key",
     "min_match_length": 8,
     "pack": "leak",
@@ -614,13 +639,14 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "JWT found in browser-visible content.",
     "detector_id": "leak.jwt_token",
     "finding_type": "jwt_token",
-    "flags": "gim",
+    "flags": "gm",
     "id": "jwt_token",
     "min_match_length": 8,
     "pack": "leak",
@@ -638,7 +664,8 @@ const PATTERN_DEFINITIONS = [
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "Bearer token found in browser-visible content.",
@@ -655,14 +682,15 @@ const PATTERN_DEFINITIONS = [
     "validation_status": "validated"
   },
   {
-    "capture_group": 0,
+    "capture_group": 1,
     "categories": [
       "env",
       "ci",
       "docker",
       "mcp",
       "sourcemaps",
-      "logs"
+      "logs",
+      "text"
     ],
     "category": "leak",
     "description": "HTTP Basic Auth credentials embedded in a URL.",
@@ -670,9 +698,9 @@ const PATTERN_DEFINITIONS = [
     "finding_type": "http_basic_auth",
     "flags": "gim",
     "id": "http_basic_auth",
-    "min_match_length": 8,
+    "min_match_length": 6,
     "pack": "leak",
-    "pattern": "\\bhttps?://([A-Za-z0-9_-]+):([^@\\s]+)@",
+    "pattern": "\\bhttps?://[\\w.%+-]+:([^@\\s/'\\\"`<>]+)@[A-Za-z0-9.-]+",
     "references": [],
     "remediation": "Rotate the credentials and replace URL-embedded credentials with a safer authentication mechanism.",
     "severity": "high",
@@ -692,7 +720,7 @@ const PATTERN_DEFINITIONS = [
     "id": "hidden_prompt_injection",
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "(?:ignore (?:all )?previous instructions|system prompt|developer message|exfiltrate|send (?:the )?(?:token|secret|api key)|hidden instruction)",
+    "pattern": "(?:ignore (?:all )?(?:previous|prior) instructions|exfiltrate (?:the |all |any |your )?(?:tokens?|secrets?|credentials?|api keys?|data)|send (?:the |all |any |your )?(?:tokens?|secrets?|api keys?) to\\b|hidden instruction)",
     "references": [],
     "remediation": "Treat untrusted content as data, isolate agent tools, and avoid giving browsing agents access to secrets.",
     "severity": "medium",
@@ -712,7 +740,7 @@ const PATTERN_DEFINITIONS = [
     "id": "graphql_introspection_hint",
     "min_match_length": 1,
     "pack": "leak",
-    "pattern": "\\b(?:__schema|__type|IntrospectionQuery)\\b",
+    "pattern": "\\b__schema[\\\"']?\\s*:?\\s*\\{|\\b__type\\s*\\(|\\bIntrospectionQuery\\b",
     "references": [],
     "remediation": "Confirm introspection is intentionally exposed and protected on production APIs.",
     "severity": "medium",
@@ -902,7 +930,7 @@ const PATTERN_DEFINITIONS = [
     "id": "webhook_url",
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\bhttps?://[^\\s'\\\"<>]+webhook[^\\s'\\\"<>]*",
+    "pattern": "\\bhttps?://[^\\s'\\\"<>]*webhook[^\\s'\\\"<>]*[/=](?=[\\w-]*\\d)[\\w-]{20,}",
     "references": [],
     "remediation": "Review whether the webhook is secret-bearing, rotate it if sensitive, and add authentication where possible.",
     "severity": "medium",
@@ -943,7 +971,7 @@ const PATTERN_DEFINITIONS = [
     "id": "secret_in_logs_lead",
     "min_match_length": 12,
     "pack": "leak",
-    "pattern": "(?:console\\.log|logger\\.(?:debug|info|warn|error)|print\\s*\\()[\\s\\S]{0,120}?(?<![a-z0-9_])(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
+    "pattern": "(?:console\\.(?:log|debug|info|warn|error)|\\blogger\\.(?:debug|info|warn|error)|(?<![\\w.])print)\\s*\\((?:(?:\\\"[^\\\"\\n]*\\\"|'[^'\\n]*'|[^\\\"'`\\n;)]){0,120}?(?:\\bf(?:\\\"[^\\\"{\\n]*|'[^'{\\n]*)\\{|`[^`$\\n]*\\$\\{)?[^\\\"'`\\n;){}]{0,60}?(?<![a-z0-9_]))(?:api[_-]?key|secret|token|password|authorization|cookie)(?![a-z0-9_])",
     "references": [],
     "remediation": "Remove secrets from logs, redact sensitive fields at the logger boundary, and rotate any value that may already have been written.",
     "severity": "medium",
@@ -964,7 +992,7 @@ const PATTERN_DEFINITIONS = [
     "id": "xss_sink_lead",
     "min_match_length": 12,
     "pack": "appsec",
-    "pattern": "(?:\\b(?:innerHTML|outerHTML)\\s*=\\s*(?:location|window\\.location|document\\.URL|[\\s\\S]{0,80}(?:searchParams|location\\.hash|message\\.data|postMessage))|document\\.write\\s*\\([\\s\\S]{0,120}(?:location|document\\.URL|message\\.data)|insertAdjacentHTML\\s*\\([\\s\\S]{0,160}(?:location|message\\.data|query|hash)|dangerouslySetInnerHTML\\s*=\\s*\\{\\{)",
+    "pattern": "(?:\\b(?:innerHTML|outerHTML)\\s*=\\s*[^;\\n]{0,80}(?:searchParams|\\blocation\\b|document\\.URL|message\\.data|postMessage)|document\\.write\\s*\\([^;\\n]{0,120}(?:\\blocation\\b|document\\.URL|message\\.data)|insertAdjacentHTML\\s*\\([^;\\n]{0,160}(?:\\blocation\\b|message\\.data|searchParams)|dangerouslySetInnerHTML\\s*=\\s*\\{\\{\\s*__html\\s*:[^}\\n]{0,80}(?:searchParams|\\blocation\\b|\\bquery\\b|message\\.data))",
     "references": [
       "https://owasp.org/www-community/attacks/xss/"
     ],
@@ -991,7 +1019,7 @@ const PATTERN_DEFINITIONS = [
     "id": "auth_bypass_lead",
     "min_match_length": 8,
     "pack": "appsec",
-    "pattern": "\\b(?:disable[_-]?auth|skip[_-]?auth|bypass[_-]?auth|auth[_-]?disabled|ALLOW_ALL_USERS|requireAuth\\s*[:=]\\s*false|isAdmin\\s*[:=]\\s*true|TODO:?[\\s\\S]{0,60}(?:auth|authorization|permission))\\b",
+    "pattern": "\\b(?:disable[_-]?auth|skip[_-]?auth|bypass[_-]?auth|auth[_-]?disabled|ALLOW_ALL_USERS|requireAuth\\s*[:=]\\s*false|TODO\\b[^\\n]{0,30}\\b(?:add|check|enforce|implement|require|verify|validate)\\b[^\\n]{0,30}\\b(?:auth|authentication|authorization|permissions?))\\b",
     "references": [
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
@@ -1019,7 +1047,7 @@ const PATTERN_DEFINITIONS = [
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
     "remediation": "Verify object ownership on the server with tenant/user scoped queries and re-test with two throwaway users.",
-    "severity": "medium",
+    "severity": "low",
     "validation_status": "lead"
   },
   {
@@ -1038,7 +1066,7 @@ const PATTERN_DEFINITIONS = [
     "id": "missing_tenant_check_lead",
     "min_match_length": 8,
     "pack": "access-control",
-    "pattern": "(?:TODO:?[\\s\\S]{0,80}(?:tenant|ownership|authorization|permission)|(?:tenant|org|organization|workspace|account)[_-]?id[\\s\\S]{0,80}(?:optional|nullable|skip|TODO|FIXME))",
+    "pattern": "(?:\\bTODO\\b[^\\n]{0,80}\\b(?:tenant|ownership|authorization|permission)|(?:tenant|org|organization|workspace|account)[_-]?id\\b[^\\n]{0,40}\\b(?:skip|TODO|FIXME)\\b)",
     "references": [
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
@@ -1132,7 +1160,7 @@ const PATTERN_DEFINITIONS = [
       "https://owasp.org/Top10/A01_2021-Broken_Access_Control/"
     ],
     "remediation": "Move all authorization checks to the server. Use Supabase RLS policies or Firebase Security Rules to enforce admin-only access.",
-    "severity": "high",
+    "severity": "low",
     "validation_status": "lead"
   },
   {
@@ -1169,7 +1197,7 @@ const PATTERN_DEFINITIONS = [
     "id": "baas_table_reference",
     "min_match_length": 1,
     "pack": "baas",
-    "pattern": "\\.from\\(['\\\"]([a-z_][a-z0-9_]{1,62})['\\\"]\\)",
+    "pattern": "(?<!\\bArray)(?<!\\bBuffer)(?<!\\bReadable)\\.from\\(['\\\"]([a-z_][a-z0-9_]{1,62})['\\\"]\\)",
     "references": [],
     "remediation": "Review whether this table's RLS policies are correctly configured.",
     "severity": "info",
@@ -1313,7 +1341,7 @@ const PATTERN_DEFINITIONS = [
     "id": "baas_insert_call",
     "min_match_length": 8,
     "pack": "baas",
-    "pattern": "\\.(?:insert|upsert)\\(",
+    "pattern": "\\.from\\([^)\\n]{1,80}\\)\\s*\\.(?:insert|upsert)\\(",
     "references": [],
     "remediation": "Verify RLS policies restrict who can write to this table.",
     "severity": "info",
@@ -1333,7 +1361,7 @@ const PATTERN_DEFINITIONS = [
     "id": "baas_delete_call",
     "min_match_length": 8,
     "pack": "baas",
-    "pattern": "\\.delete\\(\\)",
+    "pattern": "\\.from\\([^)\\n]{1,80}\\)\\s*\\.delete\\(\\)",
     "references": [],
     "remediation": "Verify RLS policies restrict who can delete from this table.",
     "severity": "info",

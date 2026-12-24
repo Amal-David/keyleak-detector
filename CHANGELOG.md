@@ -4,6 +4,49 @@ All notable changes to KeyLeak Detector are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Local scans check every text file for credentials, whatever its name.
+  Before, most source and config files (`.ts`, `.py`, `.go`, `.tf`, `.sh`, …)
+  were counted as scanned without being checked for provider keys. Expect new
+  findings on the first run.
+- Provider-shaped keys in test, example, docs and compose paths are reported at
+  medium severity for review instead of being hidden. Other findings there stay
+  hidden, and every report now states how many.
+- Default path rules match whole path segments below the scan root. A checkout
+  under `demo/`, or a file named `latest_config.js`, no longer hides findings.
+  `.env.local`, `.env.dev`, `.env.development` and `.envrc` are no longer
+  treated as examples.
+- A baseline finding suppresses the same finding, or without fingerprints the
+  same detector in the same file. Before, one baselined key hid every later key
+  of that type in the repository.
+- Allowlist entries that set several of `detector`, `type` and
+  `source_contains` apply only where all of them match. An empty rule such as
+  `source:` is an error; it used to suppress everything.
+
+### Fixed
+
+- Browser scans no longer report a 403, 503 or other error page as safe to ship.
+- Browser scans read response bodies up to 10 MiB instead of 2 MiB, and report
+  incomplete coverage when a body could not be read.
+- Browser scans apply the same entropy, placeholder and local-address filters as
+  file scans, report every match in a page or storage value, and list a key
+  once when it appears in both the document and its response.
+- A server-side Google key such as `GEMINI_API_KEY` is critical again; only
+  Firebase, Maps and similar browser contexts lower it.
+- URL logins are judged by their password, so short user names are found and
+  `${TOKEN}` placeholders are ignored.
+- Provider tokens match case-sensitively, and the SQL injection, logged secret,
+  XSS, auth bypass, tenant check, prompt injection, webhook, GraphQL and BaaS
+  rules no longer fire on ordinary code. Direct-object and client-side admin
+  checks are low severity.
+- Admin endpoint probes ignore sites that answer every path the same way.
+- Install scripts that only load a file from their own package, as core-js does,
+  are not flagged, and Apache's default 404 page is not reported as an unclaimed
+  Unbounce domain.
+
 ## [0.9.0] — 2026-12-11
 
 An integration and agent-use release: review local credential exposure with a
