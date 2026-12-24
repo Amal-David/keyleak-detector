@@ -1,83 +1,78 @@
 # KeyLeak Detector
 
-**Find the API keys and open Supabase/Firebase tables your running app actually ships.**
+**Find the API keys and open Supabase/Firebase tables your live web app exposes.**
 
 [![PyPI](https://img.shields.io/pypi/v/keyleak-detector?color=34d399&logo=python&logoColor=white)](https://pypi.org/project/keyleak-detector/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/Amal-David/keyleak-detector/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Amal-David/keyleak-detector?style=flat&logo=github)](https://github.com/Amal-David/keyleak-detector)
 
-KeyLeak reviews credential exposure in local artifacts and running apps (traffic, JS bundles, headers), with optional authorized backend access checks. You get redacted evidence, scan coverage, fix steps, and a re-test command. Coding agents can use the portable skill for offline artifact review and remediation checks. Reports stay on your machine. Website: [keyleakdetector.com](https://keyleakdetector.com)
+A key can be missing from your source code and still reach every visitor, through a JavaScript bundle, a source map, or an API response. KeyLeak checks your files and the running app, then tells you what leaked, where, and how to fix it. Key values are redacted and reports stay on your machine.
 
 ![KeyLeak scan ending in BLOCK SHIP](https://raw.githubusercontent.com/Amal-David/keyleak-detector/main/docs/assets/keyleak-demo.gif)
 
-> Only scan apps you own or are authorized to test. Probes are read-only. Reports redact credential values.
+[Website](https://keyleakdetector.com) · [Chrome Web Store](https://chromewebstore.google.com/detail/keyleak-detector/ildodbfchnbmndkcijllpmihcbfchgdl) · [All commands](https://github.com/Amal-David/keyleak-detector/blob/main/docs/SCANNER_WORKFLOWS.md) · [Security model](https://github.com/Amal-David/keyleak-detector/blob/main/docs/SECURITY_MODEL.md)
 
-## Try it
+## Quick start
 
-- **Chrome extension** (browse your app, see findings as pages load): [Chrome Web Store](https://chromewebstore.google.com/detail/keyleak-detector/ildodbfchnbmndkcijllpmihcbfchgdl)
-- **CLI** (Python 3.12 or newer required; older Pythons install the outdated 0.5.0 release):
+Needs Python 3.12 or newer. Older Pythons install the outdated 0.5.0 release.
 
-  ```bash
-  pip install keyleak-detector
-  keyleak local . --launch-profile launch-gate --fail-on high
-  python -m playwright install chromium   # once, for browser scans
-  keyleak browser-scan https://your-owned-app.example --baas-validate
-  ```
-
-- **Browser app** (scans pasted text and files on your device, no Python): [build and serve it locally](https://github.com/Amal-David/keyleak-detector/blob/main/docs/BROWSER_APP.md).
-
-## Example result
-
-`keyleak local . --launch-profile launch-gate --fail-on high` on a copy of the repository's fake-key fixture (`fixtures/vulnerable-demo`), trimmed:
-
-```text
-BLOCK SHIP: 4 critical, 1 high, 4 medium, 1 low
-5 high/critical exposure(s); static detections — verify before relying on them. Fix before release.
-Re-test: keyleak local /private/tmp/acme-app --include ci,code,config,docker,env,logs,mcp,sourcemaps --launch-profile launch-gate --packs leak --fail-on high
-Coverage: complete; 3/3 checks completed; 0 skipped, 0 failed.
-- CRITICAL openai_api_key at /private/tmp/acme-app/.env.leaky: [redacted:8003d7c8]
-- CRITICAL database_url at /private/tmp/acme-app/.env.leaky: [redacted:a15e8e37]
-- CRITICAL openrouter_api_key at /private/tmp/acme-app/app.js.map: [redacted:f21e9200]
-- HIGH mcp_config_secret at /private/tmp/acme-app/.env.leaky: [redacted:540d08fb]
-...
+```bash
+pip install keyleak-detector
+keyleak local .   # scan the current folder
 ```
 
-Add `--markdown`, `--html`, `--json`, or `--sarif` for the full report. Each finding carries its fix:
+To scan a running app, install the browser once, then give it a URL you own:
 
-```text
-### CRITICAL: openai_api_key
-- Source: `/private/tmp/acme-app/.env.leaky`
-- Evidence: `[redacted:9162cc36]`
-- Fix steps:
-    1. Rotate the OpenAI key, remove it from client/config files, and load it server-side from a secret manager.
+```bash
+python -m playwright install chromium
+keyleak browser-scan https://your-app.example
 ```
 
-The command exits `2` when findings reach `--fail-on` or coverage is incomplete.
+## Pick a way to run it
 
-## Use it alongside other security tools
+| You want to | Use |
+| --- | --- |
+| Check a project before release | `keyleak local . --launch-profile launch-gate --fail-on high` |
+| Check a live site or preview | `keyleak browser-scan <url>` |
+| See findings as you browse your app | [Chrome extension](https://chromewebstore.google.com/detail/keyleak-detector/ildodbfchnbmndkcijllpmihcbfchgdl) |
+| Block a pull request that leaks a key | [GitHub Action](#ci) |
+| Let a coding agent run the checks | [Agent skill](#ai-agent-skill) |
+| Scan pasted text or files without Python | [Browser app, served locally](https://github.com/Amal-David/keyleak-detector/blob/main/docs/BROWSER_APP.md) |
 
-- Include built artifacts and runtime evidence in your review, alongside source and history scans.
-- Keep severity, validation state, redacted evidence, and scan coverage available to the person fixing an issue.
-- Use JSON or SARIF for report exchange. Start with the [offline integration examples](docs/integrations/README.md) to check how another tool preserves those facts.
+`keyleak local` skips `node_modules` and the root `dist/` folder by default. Add `--scan-dist` to check a finished build.
 
-## What it detects
+## What it finds
 
-- API credentials, private keys, and JWT risks in browser responses, JS bundles, source maps, and local files.
-- Supabase, Firebase, Appwrite, PocketBase, and Convex configuration or access-control issues.
-- Risky npm lifecycle hooks, CI workflow settings, and exposed local configuration.
-- Opt-in application-security leads, labeled for review when they are not validated exploits.
+| Area | Examples |
+| --- | --- |
+| API keys and tokens | OpenAI, Anthropic, Gemini, AWS, Stripe, GitHub, GitLab, Slack, npm, PyPI, SendGrid |
+| Other credentials | Database URLs, private keys, JWTs, secrets in MCP configs |
+| Backend access | Supabase, Firebase, Appwrite, PocketBase, and Convex configuration and access-control issues |
+| Supply chain | Risky npm lifecycle hooks and git dependencies, unsafe GitHub Actions settings |
+
+Opt-in application-security checks report leads to review, not confirmed exploits.
+
+## Reading the result
+
+A scan ends in a verdict such as `BLOCK SHIP`, followed by its coverage and the findings. Each finding has a severity, a redacted value, and fix steps. The report also gives a command to re-test.
+
+- Reports: add `--markdown`, `--html`, `--json`, or `--sarif`.
+- Exit code: `2` when a finding reaches `--fail-on` or coverage is incomplete.
+- Pattern matches are not proof that a key works. Check them before you act.
+
+To pass results to another tool, see the [offline integration examples](https://github.com/Amal-David/keyleak-detector/blob/main/docs/integrations/README.md).
 
 ## Safe use
 
 - Scan only systems you own or have permission to test.
-- `--baas-validate` sends active read-only probes to the Supabase/Firebase project the app uses, with the key found in the app; leave it off unless you are authorized.
+- `--baas-validate` is off by default. It sends read-only requests to the app's own Supabase or Firebase project, using the key found in the app, to see whether data is open. Use it only when you are authorized.
 - Apart from that, detected keys are never sent to their provider to check whether they are live. Details: [security model](https://github.com/Amal-David/keyleak-detector/blob/main/docs/SECURITY_MODEL.md).
 
 ## CI
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Amal-David/keyleak-detector@v0.9.0
+- uses: Amal-David/keyleak-detector@v0.8.1
   with:
     mode: local
     fail-on: high
@@ -87,7 +82,7 @@ Browser mode, SARIF upload, and preview-deployment examples: [GitHub Action guid
 
 ## AI agent skill
 
-Use the portable [`keyleak` skill](skills/keyleak/SKILL.md) from Claude Code,
+Use the portable [`keyleak` skill](https://github.com/Amal-David/keyleak-detector/blob/main/skills/keyleak/SKILL.md) from Claude Code,
 Codex, Oh My Pi (OMP), or another Agent Skills-compatible host. It guides local
 secret checks, artifact inspection, report triage, and verification of fixes
 with redacted evidence and explicit coverage.
@@ -100,7 +95,7 @@ python scripts/install_agent_skill.py --agent claude --project /path/to/your-pro
 
 Choose `--agent codex` or `--agent omp` for those hosts. The installer copies
 instructions only; install the KeyLeak CLI separately. See the [agent skill
-guide](docs/AGENT_SKILLS.md) for user-wide installation, invocation commands,
+guide](https://github.com/Amal-David/keyleak-detector/blob/main/docs/AGENT_SKILLS.md) for user-wide installation, invocation commands,
 example requests, the versioned skill download, and host documentation.
 
 ## More
