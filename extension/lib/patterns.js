@@ -700,7 +700,7 @@ const PATTERN_DEFINITIONS = [
     "id": "http_basic_auth",
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\bhttps?://([\\w.%+-]+:[^@\\s/'\\\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])",
+    "pattern": "\\bhttps?://([\\w.%+-]+:[^@\\s/?#'\\\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])",
     "references": [],
     "remediation": "Rotate the credentials and replace URL-embedded credentials with a safer authentication mechanism.",
     "severity": "high",

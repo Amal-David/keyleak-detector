@@ -122,7 +122,8 @@ export function analyzeContent(content, source = '', meta = {}) {
 
       // Skip false positives
       if (entry.min_match_length && value.length < entry.min_match_length) continue;
-      if (isFalsePositive(value)) continue;
+      // A bare user:password looks like a CSS declaration, so judge the whole URL.
+      if (isFalsePositive(name === 'http_basic_auth' ? match[0] : value)) continue;
 
       // Get a snippet of surrounding context (up to 100 chars each side)
       const start = Math.max(0, match.index - 60);
@@ -143,7 +144,10 @@ export function analyzeContent(content, source = '', meta = {}) {
         references: entry.references || [],
         validation_status: entry.validation_status || 'lead',
         source,
-        context: redactSnippet(context, value),
+        // redactValue keeps part of a value and all of a short one, which would show the login.
+        ...(name === 'http_basic_auth'
+          ? { redacted_value: match[0].replace(value, '[redacted]'), context: context.split(value).join('[redacted]') }
+          : { context: redactSnippet(context, value) }),
         timestamp: Date.now(),
         ...meta,
       });

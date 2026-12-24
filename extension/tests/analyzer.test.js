@@ -101,3 +101,15 @@ assert.deepEqual(beside.map(f => f.validation_status).sort(), ['public_by_design
 assert.notEqual(buildReport('https://preview.example.com', beside).verdict.status, 'SAFE_TO_SHIP');
 // The later, valid occurrence still yields the Firebase config finding.
 assert(scan(`init({ apiKey: "${googleKey}" });${' '.repeat(900)}${firebaseConfig}`).some(f => f.type === 'firebase_client_config'));
+
+// A login of plain words must survive the CSS and short-base64 filters, and no part of it may be shown.
+for (const host of ['api.prod-acme.com', '[2001:db8::10]']) {
+  for (const login of ['al.ice:q7!m9X2', 'deploy-bot:V7q2L9m4R8t1Z6w3', 'deploy-bot:V7q2L9m4R8t1Z6w3N5k0X2c9']) {
+    const finding = analyzeContent(`const u = "https` + `://${login}@${host}/v1"`, 'page')
+      .find(item => item.type === 'http_basic_auth');
+    assert(finding, `${login.length}-character login at ${host}`);
+    assert.equal(finding.redacted_value, `https://[redacted]@${host}`);
+    assert.match(finding.evidence.snippet, /\[redacted\]@/);
+    for (const part of login.split(':')) assert(!finding.evidence.snippet.includes(part));
+  }
+}

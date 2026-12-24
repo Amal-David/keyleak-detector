@@ -435,7 +435,7 @@ DETECTORS = [
     ),
     Detector(
         "http_basic_auth",
-        r"\bhttps?://([\w.%+-]+:[^@\s/'\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])",
+        r"\bhttps?://([\w.%+-]+:[^@\s/?#'\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])",
         "high",
         "HTTP Basic Auth credentials embedded in a URL.",
         "Rotate the credentials and replace URL-embedded credentials with a safer authentication mechanism.",

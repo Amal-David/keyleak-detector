@@ -9,7 +9,7 @@ import ssl
 import subprocess
 import time
 import uuid
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urljoin, urlparse
 
 import requests
@@ -528,11 +528,13 @@ def _check_exposed_paths(
     return findings
 
 
-def _answer_shape(response: requests.Response, path: str) -> Tuple[int, str, str]:
-    """Status, redirect target and first 2 KiB, without the requested path or per-request tokens."""
+def _answer_forms(response: requests.Response, path: str) -> Set[Tuple[int, str, str]]:
+    """Status, redirect target and first 2 KiB: as sent, and without the reflected path and per-request tokens."""
     name = path.strip("/")
-    body = re.sub(r"[\w-]*\d[\w-]*", "", _read_snippet(response, 2048).replace(name, ""))
-    return response.status_code, response.headers.get("Location", "").replace(name, ""), body
+    location = response.headers.get("Location", "")
+    body = _read_snippet(response, 2048)
+    normalized = re.sub(r"(?=[\w-]*\d)[\w-]{16,}", "", body.replace(name, ""))
+    return {(response.status_code, location, body), (response.status_code, location.replace(name, ""), normalized)}
 
 
 def _check_admin_endpoints(
@@ -545,9 +547,9 @@ def _check_admin_endpoints(
     # an answer that differs from a path that cannot exist is evidence.
     missing_path = f"/{uuid.uuid4().hex}"
     missing = _fetch_lightweight(session, f"{base_url.rstrip('/')}{missing_path}")
-    missing_answer = None
+    missing_answer = set()
     if missing is not None:
-        missing_answer = _answer_shape(missing, missing_path)
+        missing_answer = _answer_forms(missing, missing_path)
         missing.close()
     for path in ADMIN_ENDPOINTS:
         if time.monotonic() >= deadline:
@@ -557,7 +559,7 @@ def _check_admin_endpoints(
         if not response:
             continue
         try:
-            if _answer_shape(response, path) == missing_answer:
+            if _answer_forms(response, path) & missing_answer:
                 continue
             if response.status_code in {200, 204}:
                 severity = "medium"

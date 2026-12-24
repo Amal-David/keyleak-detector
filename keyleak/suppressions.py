@@ -152,12 +152,12 @@ def _in_default_path(finding: Finding, root: Path) -> bool:
         return False
     if finding.detector_id.startswith("baas.supabase_") and finding.evidence.redacted_value.startswith("catalog:"):
         return False
-    path = Path(finding.source)
+    # Only the part before ``!/`` is on disk; the rest names an archive member.
+    container, _, member = finding.source.partition("!/")
+    path = Path(container, member)
     if path.is_absolute():
         try:
-            path = path.resolve()
-            member = str(path).removeprefix(f"{root}!/")
-            path = Path(member) if member != str(path) else path.relative_to(root)
+            path = Path(container).resolve().relative_to(root) / member
         except ValueError:
             return False
         if not path.parts:

@@ -50,12 +50,13 @@ class AdminEndpointTests(unittest.TestCase):
 
     def test_catch_all_responses_are_not_admin_pages(self):
         self.assertEqual(self._paths(lambda url: (200, "", f"<title>App</title>{url}<i n='{uuid.uuid4()}'>")), [])
+        self.assertEqual(self._paths(lambda _url: (200, "", '<title>App</title><a href="/admin">Sign in</a>')), [])
         self.assertEqual(self._paths(lambda url: (302, "/signin?next=" + url.rsplit("/", 1)[1], "")), [])
 
     def test_admin_page_that_differs_from_a_missing_path_is_reported(self):
         for missing_status in (404, 200):
             with self.subTest(missing_status=missing_status):
                 self.assertEqual(self._paths(
-                    lambda url: (200, "", "<title>App</title>Admin panel") if url.endswith("/admin")
-                    else (missing_status, "", "<title>App</title>Not found")
+                    lambda url: (200, "", "<title>Admin2026</title>") if url.endswith("/admin")
+                    else (missing_status, "", "<title>Error404</title>")
                 ), ["https://app.example/admin"])

@@ -90,6 +90,7 @@ db.execute("SELECT * FROM users WHERE id = %s", (user_id,))
 logger.info("api key rotation finished")
 ''',
     "deploy.sh": 'git clone "https' + '://x-access-token:${GH_TOKEN}@github.com/acme/app"\n',
+    "links.py": "HELP = 'https" + "://acme.com:443?contact=ops-team@realmail.net'\n",
     "deps.py": "# e.g. https" + "://user:token@host/path\n",
     "settings.py": 'URL = "https' + '://user:hunter2222@example.com/path"\n',
 }
@@ -212,6 +213,8 @@ class HiddenFindingTests(unittest.TestCase):
                         source=f"{archive}!/{member}", evidence=Evidence(source=member), risk_reason="", remediation="")
                 for member in ("tests/a.js", "src/a.js")
             ]
+            Path(f"{archive}!").mkdir()
+            Path(f"{archive}!", "src").symlink_to("tests")
             report = apply_suppressions(ScanReport(str(archive), "archive", findings))
         self.assertEqual([f.source for f in report.findings], [f"{archive}!/src/a.js"])
 
