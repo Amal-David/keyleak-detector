@@ -2,7 +2,6 @@
 
 import { analyzeContent } from '../../extension/lib/analyzer.js';
 import { COMPILED_PATTERNS, PATTERN_DEFINITIONS } from '../../extension/lib/patterns.js';
-import { isCloudStorageSignedUrl, isAzureSasToken } from '../../extension/lib/false-positives.js';
 import { buildReport, persistentSnapshot, stableId } from '../../extension/lib/reporting.js';
 import { ArchiveError, readZipEntries } from './archive.js';
 
@@ -101,41 +100,8 @@ function patternCoverage() {
   return { registered: PATTERN_DEFINITIONS.length, compiled: Object.keys(COMPILED_PATTERNS).length, invalid: invalid.length };
 }
 
-function appendShortOtpFindings(content, findings, check) {
-  // The shared false-positive filter rejects every value shorter than ten
-  // characters, including this rule's intended 4–8-character OTP captures.
-  // Adapt this one rule locally; do not relax filtering for other detectors.
-  const entry = COMPILED_PATTERNS.otp_in_response;
-  if (!entry || findings.length >= BLOCK_FINDING_LIMIT) return;
-  // Bound the canonical alternation so a numeric prefix can backtrack to its
-  // alphanumeric branch instead of silently dropping a code such as 1234AB.
-  const regex = new RegExp(`(?:${entry.pattern.source})(?![A-Za-z0-9])`, entry.pattern.flags);
-  const seen = new Set(findings.filter(finding => finding.detector_id === entry.detector_id)
-    .map(finding => finding.raw_value));
-  let match;
-  let inspected = 0;
-  while (findings.length < BLOCK_FINDING_LIMIT && (match = regex.exec(content)) !== null) {
-    if (++inspected % 64 === 0) check();
-    const value = String(match[entry.capture_group || 1] || '').trim();
-    if (!/^[A-Za-z0-9]{4,8}$/.test(value) || !/\d/.test(value)) continue;
-    // Do not treat an eight-digit prefix of a longer field value as an OTP.
-    const valueEnd = match.index + match[0].lastIndexOf(value) + value.length;
-    if (/[A-Za-z0-9]/.test(content[valueEnd] || '') || seen.has(value)) continue;
-    seen.add(value);
-    findings.push({
-      type: entry.finding_type || 'otp_in_response',
-      detector_id: entry.detector_id,
-      category: entry.category || entry.pack || 'appsec',
-      severity: entry.severity,
-      source: 'Local text input',
-      raw_value: value,
-      validation_status: 'lead',
-      risk_reason: 'An OTP-shaped value appears in an OTP or verification-code field. This is an unverified pattern lead; source, fixture, or example text does not establish a live authentication exposure.',
-      remediation: entry.remediation,
-      references: entry.references || [],
-    });
-  }
-}
+// This engine reads files, so the rule's "found in an API response" does not hold.
+const OTP_LEAD_REASON = 'An OTP-shaped value appears in an OTP or verification-code field. This is an unverified pattern lead; source, fixture, or example text does not establish a live authentication exposure.';
 
 function privacySafeFinding(finding, source, index) {
   // The extension's short-token and adjacent-context policy is intentionally not
@@ -145,6 +111,7 @@ function privacySafeFinding(finding, source, index) {
     ...rest,
     id: stableId([source, finding.detector_id, index], 'browser'),
     source,
+    ...(finding.detector_id === 'appsec.otp_in_response' ? { risk_reason: OTP_LEAD_REASON } : {}),
     raw_value: '',
     redacted_value: '[redacted]',
     context: '',
@@ -306,17 +273,12 @@ export async function scanInputs(inputs, { onProgress, signal, limits: requested
       skip('invalid_rules', 'The detector bundle is incomplete or invalid; analysis cannot establish clean coverage.', source);
       return;
     }
-    if (isCloudStorageSignedUrl('', 'Local text input', text) || isAzureSasToken(text)) {
-      skip('analyzer_filter', 'The shared analyzer excludes this cloud-storage or signed-URL content block; it was not analyzed.', source);
-      return;
-    }
     stats.analysisBytes += bytes.byteLength;
     let matches;
     try {
       // User-controlled filenames/URLs must not trigger the extension's domain,
       // vendor-script, browser-token, or authentication-header skip heuristics.
       matches = analyzeContent(text, 'Local text input', {});
-      appendShortOtpFindings(text, matches, check);
     } catch (_error) {
       stats.failed += 1;
       reason('analysis_failed', 'The text analyzer could not complete this file.', source);
@@ -424,7 +386,6 @@ export async function scanInputs(inputs, { onProgress, signal, limits: requested
       network_requests: false,
       code_execution: false,
       live_validation: false,
-      pattern_adapters: ['appsec.otp_in_response: bounded short-code capture'],
       formats: ['UTF-8 text', 'ZIP (stored/deflate)', 'source maps with sourcesContent'],
       unsupported: ['native binaries', 'nested archives', 'ZIP64', 'encrypted ZIP', 'non-UTF-8 text', 'Python AST checks', 'native tools'],
     },

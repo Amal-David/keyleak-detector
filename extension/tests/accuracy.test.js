@@ -67,7 +67,7 @@ test('a key the page sends to a provider is reported, the visitor session is not
 
 test('harmless text raises no alarm', () => {
   for (const text of [
-    'AKIAIOSFODNN7EXAMPLE', 'class="sk-indigo-twilight-color-fade-1"', 'https://admin:password@db.acme.dev/',
+    'AKIAIOSFODNN7EXAMPLE', '{"pincode":"560001"}', '{"otp":"123456789012"}', 'class="sk-indigo-twilight-color-fade-1"', 'https://admin:password@db.acme.dev/',
     `https://ci:${random(16)}@localhost:3000/`, 'if(user.isAdmin===!0){a()}', 'https://docs.acme.dev/webhooks/overview',
     `{apiKey:"${google()}",authDomain:"a.firebaseapp.com"}`,
   ]) assert.deepEqual(alarms(scan(text)), [], text);

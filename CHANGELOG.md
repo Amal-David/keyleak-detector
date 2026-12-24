@@ -50,6 +50,11 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   are not flagged, and Apache's default 404 page is not reported as an unclaimed
   Unbounce domain.
 
+### Browser app
+
+- A file that contains a cloud-storage link is scanned. Before, it was skipped
+  and reported as a coverage gap.
+
 ### Chrome extension
 
 Not published yet: the manifest stays at 1.3.2 until the next extension release.

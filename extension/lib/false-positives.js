@@ -273,7 +273,7 @@ const VENDOR_SCRIPT_DOMAINS = [
 // when the parent domain belongs to a provider in the lists below.
 const TENANT_HOSTS = ['storage.googleapis.com', 'firebasestorage.googleapis.com'];
 
-function hostOf(url) {
+export function hostOf(url) {
   try {
     return new URL(url).hostname.toLowerCase();
   } catch (_error) {

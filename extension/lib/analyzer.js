@@ -5,7 +5,7 @@
 
 import { COMPILED_PATTERNS } from './patterns.js';
 import {
-  isBrowserInternal, isBrowserServiceToken, isFalsePositive, isFirstPartyDomain,
+  hostOf, isBrowserInternal, isBrowserServiceToken, isFalsePositive, isFirstPartyDomain,
   isInfraHeader, isInSignedUrl, isPlaceholderUrl, isSessionHeader, isVendorScript,
 } from './false-positives.js';
 import { confidenceForSeverity, normalizeFinding, redactValue } from './reporting.js';
@@ -139,7 +139,7 @@ export function analyzeContent(content, source = '', meta = {}) {
       // Skip false positives
       if (isPlaceholderUrl(match[0])) continue;
       // Google's browser APIs take the public key in the URL; only Gemini bills on it.
-      if (providerHost && value.startsWith('AIza') && !resourceUrl.includes('//generativelanguage.googleapis.com/')) continue;
+      if (providerHost && value.startsWith('AIza') && hostOf(resourceUrl) !== 'generativelanguage.googleapis.com') continue;
       // A bare user:password looks like a CSS declaration, so judge the whole URL.
       if (isFalsePositive(name === 'http_basic_auth' ? match[0] : value, entry)) continue;
 

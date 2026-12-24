@@ -25,12 +25,9 @@ An inaccessible URL or unsupported archive is reported as incomplete coverage;
 it must not be interpreted as a clean scan. Findings identify potential exposed
 secrets; this mode does not verify their validity with providers.
 
-The browser includes a narrow adapter for the registered OTP/verification-code
-pattern's 4–8-character captures, which the shared analyzer's generic short-value
-filter otherwise excludes. These findings remain unverified leads: an OTP-like
-field in source code, a fixture, or an example does not demonstrate a live
-authentication exposure or bypass. This adapter does not change the extension
-or claim parity with the Python checks.
+OTP and verification-code findings are unverified leads: an OTP-like field in
+source code, a fixture, or an example does not demonstrate a live
+authentication exposure or bypass.
 
 This version does not crawl arbitrary websites, run Playwright or native CLI
 tools, open TCP/UDP sockets, run the Python active BaaS checks, or bridge to the
