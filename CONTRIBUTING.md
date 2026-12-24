@@ -7,7 +7,7 @@ KeyLeak is trying to become the local runtime leak detector people run before sh
 - Add one provider detector with a fixture.
 - Add one known false-positive fixture.
 - Improve one remediation message.
-- Add one vulnerable demo file under `fixtures/`.
+- Add one vulnerable demo file under `keyleak/fixtures/vulnerable-demo/`.
 - Improve Chrome extension copy or layout.
 - Add a small docs section for a real workflow you tested.
 
@@ -25,9 +25,9 @@ From a fresh clone, run `git clone https://github.com/Amal-David/keyleak-detecto
 CLI smoke tests:
 
 ```bash
-poetry run keyleak local fixtures/vulnerable-demo
-poetry run keyleak local fixtures/vulnerable-demo --json
-poetry run keyleak local fixtures/vulnerable-demo --sarif
+poetry run keyleak local keyleak/fixtures/vulnerable-demo
+poetry run keyleak local keyleak/fixtures/vulnerable-demo --json
+poetry run keyleak local keyleak/fixtures/vulnerable-demo --sarif
 ```
 
 The vulnerable demo fixtures intentionally contain fake, detector-shaped values so KeyLeak can prove its findings without scanning random systems. They are excluded from GitHub secret scanning via `.github/secret_scanning.yml`; never replace them with real credentials.

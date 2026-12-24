@@ -18,6 +18,7 @@ Needs Python 3.12 or newer. Older Pythons install the outdated 0.5.0 release.
 
 ```bash
 pip install keyleak-detector
+keyleak demo      # try it on a sample with fake keys
 keyleak local .   # scan the current folder
 ```
 
@@ -72,7 +73,7 @@ To pass results to another tool, see the [offline integration examples](https://
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Amal-David/keyleak-detector@v0.8.1
+- uses: Amal-David/keyleak-detector@v0.9.0
   with:
     mode: local
     fail-on: high

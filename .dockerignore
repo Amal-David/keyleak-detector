@@ -56,7 +56,7 @@ Thumbs.db
 # Local credentials and runtime-generated detector state
 .env
 .env.*
-!fixtures/vulnerable-demo/.env.leaky
+!keyleak/fixtures/vulnerable-demo/.env.leaky
 patterns_cache.json
 
 # Local planning and generated reports

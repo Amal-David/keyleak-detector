@@ -5,7 +5,7 @@ What changed and why?
 ## Testing
 
 - [ ] `python -m unittest`
-- [ ] `poetry run keyleak local fixtures/vulnerable-demo`
+- [ ] `poetry run keyleak local keyleak/fixtures/vulnerable-demo`
 - [ ] Manual web UI check, if UI changed
 - [ ] Chrome extension check, if extension changed
 

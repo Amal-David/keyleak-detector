@@ -1,7 +1,7 @@
 """`keyleak demo` — first-finding-in-60-seconds onboarding.
 
 Runs ``keyleak local`` against the bundled vulnerable fixture
-(``fixtures/vulnerable-demo/``) and prints a redacted Markdown report. The
+(``keyleak/fixtures/vulnerable-demo/``) and prints a redacted Markdown report. The
 goal is "pip install → first real finding" without the user having to point
 KeyLeak at their own repo.
 """
@@ -15,7 +15,7 @@ from .local_scanner import scan_path
 from .reporting import format_markdown, report_to_text
 
 
-FIXTURE_PATH = Path(__file__).resolve().parent.parent / "fixtures" / "vulnerable-demo"
+FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "vulnerable-demo"
 
 
 def cli_main(args) -> int:

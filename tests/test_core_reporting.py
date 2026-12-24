@@ -638,7 +638,7 @@ class LocalScannerTests(unittest.TestCase):
                 scan_path(str(linked), profile="launch-gate")
 
     def test_vulnerable_fixture_produces_actionable_report(self):
-        report = scan_path("fixtures/vulnerable-demo")
+        report = scan_path("keyleak/fixtures/vulnerable-demo")
         finding_types = [finding.type for finding in report.findings]
 
         self.assertEqual(report.verdict["status"], "BLOCK_SHIP")
@@ -658,7 +658,7 @@ class LocalScannerTests(unittest.TestCase):
         self.assertTrue(all("[redacted" in finding.evidence.redacted_value for finding in report.findings))
 
     def test_baseline_suppresses_known_findings(self):
-        report = scan_path("fixtures/vulnerable-demo")
+        report = scan_path("keyleak/fixtures/vulnerable-demo")
         baseline = {"findings": [finding.to_dict() for finding in report.findings]}
 
         with tempfile.NamedTemporaryFile("w", suffix=".json") as handle:
