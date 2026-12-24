@@ -45,8 +45,11 @@ test('error responses and JSON variants are captured, binary ones are not', asyn
 test('requests made before the pause state is known are read only if monitoring starts', async () => {
   for (const enabled of [true, false]) {
     let bodyReads = 0;
+    let cancelled = 0;
     const page = loadPage(() => ({
-      status: 200, url: '', headers: new Headers(), clone: () => ({ text: async () => { bodyReads += 1; return '{}'; } }),
+      status: 200, url: '', headers: new Headers(), clone: () => ({
+        text: async () => { bodyReads += 1; return '{}'; }, body: { cancel: async () => { cancelled += 1; } },
+      }),
     }));
     await page.window.fetch('https://app.acme.dev/api');
     await page.settle();
@@ -54,6 +57,7 @@ test('requests made before the pause state is known are read only if monitoring 
     page.setMonitoring(enabled);
     await page.settle();
     assert.equal(bodyReads, enabled ? 1 : 0);
+    assert.equal(cancelled, enabled ? 0 : 1);
     assert.equal(page.captured.length, enabled ? 1 : 0);
   }
 });

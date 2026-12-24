@@ -55,6 +55,9 @@ class AdminEndpointTests(unittest.TestCase):
         )
         self.assertEqual(self._paths(lambda url: (302, "/signin?next=" + url.rsplit("/", 1)[1], "")), [])
 
+    def test_empty_pages_do_not_hide_an_admin_page(self):
+        self.assertIn("https://app.example/admin", self._paths(lambda _url: (200, "", "")))
+
     def test_admin_page_that_differs_from_a_missing_path_is_reported(self):
         for missing_status in (404, 200):
             with self.subTest(missing_status=missing_status):

@@ -533,6 +533,8 @@ def _answer_forms(response: requests.Response, path: str) -> Set[Tuple[int, str,
     name = path.strip("/")
     location = response.headers.get("Location", "")
     body = _read_snippet(response, 2048)
+    if response.status_code == 200 and not body:
+        return set()  # Possibly unread, so it proves nothing about the page.
     token = r"(?=[\w-]*\d)[\w-]{16,}"
     return {
         (response.status_code, location, re.sub(token, "", body)),

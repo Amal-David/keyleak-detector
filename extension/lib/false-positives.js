@@ -98,8 +98,8 @@ export function isFalsePositive(value, { severity = '', min_match_length = 0, mi
   // free text and would drop, for example, any random key that contains "atob".
   if (provider_token) return false;
 
-  // Too few unique characters
-  if (/^\d+$/.test(value) || /^[a-zA-Z]+$/.test(value)) {
+  // Too few unique characters. One-time codes are shorter than this can judge.
+  if (value.length >= 10 && (/^\d+$/.test(value) || /^[a-zA-Z]+$/.test(value))) {
     if (new Set(value).size < 5) return true;
   }
 
@@ -529,18 +529,12 @@ export function isVendorScript(url) {
 
 // Signed storage links (S3, GCS, Azure SAS, CloudFront and compatible services)
 // carry a time-limited credential for one object and are meant to be shared.
-const SIGNED_URL_PARAMETER = /(?:[?&;]|u0026)(?:x-amz-(?:signature|credential)|x-goog-(?:signature|credential)|sig|signature)=/i;
-const URL_BOUNDARY = /[\s"'`<>]/;
-const MAX_URL_SPAN = 4096;
+// Only the signing parameters are: a key in another parameter is a leak.
+const SIGNING_PARAMETER = /(?:[?&;]|u0026)(?:x-amz-(?:credential|signature|security-token)|x-goog-(?:credential|signature)|awsaccesskeyid|googleaccessid|key-pair-id|signature|sig)=[^&;\s"'`<>\\]*$/i;
 
-/** Check if the match at `index` sits inside a signed storage URL. */
-export function isInSignedUrl(content, index) {
-  let start = index;
-  let end = index;
-  while (start > 0 && index - start < MAX_URL_SPAN && !URL_BOUNDARY.test(content[start - 1])) start -= 1;
-  while (end < content.length && end - index < MAX_URL_SPAN && !URL_BOUNDARY.test(content[end])) end += 1;
-  const span = content.slice(start, end);
-  return /:(?:\\?\/){2}/.test(span) && SIGNED_URL_PARAMETER.test(span);
+/** Check if the match at `index` sits in a signing parameter of a URL. */
+export function isSigningParameter(content, index) {
+  return SIGNING_PARAMETER.test(content.slice(Math.max(0, index - 2048), index));
 }
 
 // Mirrors _is_placeholder_url_login and _is_local_dev_url in keyleak/local_scanner.py.

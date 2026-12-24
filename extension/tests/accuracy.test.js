@@ -1,18 +1,18 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 
 import { analyzeContent, analyzeHeaders, analyzeUrl } from '../lib/analyzer.js';
 import { buildReport } from '../lib/reporting.js';
 
 // Fake keys, built at run time so that no scanner mistakes this file for a leak.
-let seed = 7;
+let counter = 0;
 function random(length, alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') {
   let out = '';
   while (out.length < length) {
-    seed = (seed * 1103515245 + 12345) % 2147483648;
-    out += alphabet[(seed >> 8) % alphabet.length];
+    for (const byte of createHash('sha256').update(String(counter++)).digest()) out += alphabet[byte % alphabet.length];
   }
-  return out;
+  return out.slice(0, length);
 }
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const jwt = claims => `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode(claims)}.${random(43)}`;
@@ -45,10 +45,15 @@ test('a storage link or signed link elsewhere in the text does not hide a key', 
   assert.deepEqual(both.map(finding => finding.type), ['aws_access_key']);
 });
 
+test('only the signing parameter of a signed link is skipped', () => {
+  const findings = scan(`fetch("https://api.acme.dev/pay?api_key=${stripe()}&signature=${random(20)}")`);
+  assert.deepEqual(findings.map(finding => finding.type), ['stripe_secret_key']);
+});
+
 test('keys in meta tags, long tokens, short codes and lookalike headers are found', () => {
   assert.equal(scan(openai(), { url: '', source: 'Meta tag (app-config)' }).length, 1);
   assert.equal(scan(`x("${jwt({ sub: random(1200) })}")`).length, 1);
-  assert.equal(scan('{"otp":"483920","ok":true}')[0]?.type, 'otp_in_response');
+  for (const code of ['483920', '4839', '111222']) assert.equal(scan(`{"otp":"${code}"}`)[0]?.type, 'otp_in_response', code);
   assert.equal(analyzeHeaders([{ name: 'x-server-info', value: stripe() }], 'Response Header', { url: APP }).length, 1);
 });
 
@@ -82,8 +87,9 @@ test('a session token in storage is low, a service_role key there is not', () =>
 test('no finding shows any key found beside it, even cut off or in a URL', () => {
   const keys = [aws(), openai(), stripe()];
   const url = `https://app.acme.dev/a?k=${keys[0]}`;
-  const findings = [...scan(keys.map(key => `"${key}"`).join(','), { url }), ...analyzeUrl(url)];
-  assert.equal(findings.length, 4);
+  const text = `${keys.map(key => `"${key}"`).join(',')}${' '.repeat(200)}"${keys[2]}","${openai()}"`;
+  const findings = [...scan(text, { url }), ...analyzeUrl(url)];
+  assert.equal(findings.length, 5);
   const report = JSON.stringify(buildReport('https://app.acme.dev/', findings, { scripts: 1 }));
   for (const key of keys) {
     for (let index = 0; index + 13 <= key.length; index += 1) assert(!report.includes(key.slice(index, index + 13)));

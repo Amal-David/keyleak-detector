@@ -19,19 +19,30 @@
   // site is paused. Their captures wait here: no body is read unless monitoring
   // starts, and they are dropped if it does not.
   let earlyCaptures = [];
-  setTimeout(() => { earlyCaptures = null; }, EARLY_CAPTURE_MS);
+  setTimeout(dropEarlyCaptures, EARLY_CAPTURE_MS);
 
   window.addEventListener('message', (event) => {
     if ((event.source !== window && event.source !== window.parent) || event.data?.type !== CONTROL_TYPE) return;
     monitoringEnabled = event.data.enabled === true;
-    const held = earlyCaptures || [];
-    earlyCaptures = null;
-    if (monitoringEnabled) held.forEach(whenMonitoring);
+    if (monitoringEnabled) {
+      const held = earlyCaptures || [];
+      earlyCaptures = null;
+      held.forEach(({ capture }) => whenMonitoring(capture));
+    } else {
+      dropEarlyCaptures();
+    }
   });
 
-  function whenMonitoring(capture) {
+  function dropEarlyCaptures() {
+    const held = earlyCaptures || [];
+    earlyCaptures = null;
+    held.forEach(({ discard }) => discard());
+  }
+
+  function whenMonitoring(capture, discard = () => {}) {
     if (!monitoringEnabled) {
-      if (earlyCaptures && earlyCaptures.length < MAX_EARLY_CAPTURES) earlyCaptures.push(capture);
+      if (earlyCaptures && earlyCaptures.length < MAX_EARLY_CAPTURES) earlyCaptures.push({ capture, discard });
+      else discard();
       return;
     }
     try {
@@ -112,7 +123,10 @@
               headers: [...response.headers.entries()].map(([n, v]) => ({ name: n, value: v })),
             });
           }
-        }).catch(() => {}));
+        }).catch(() => {}), () => {
+          // An unread clone buffers the page's body and blocks its cancel().
+          clone.body?.cancel().catch(() => {});
+        });
       }
     } catch (e) {
       // Never break the page

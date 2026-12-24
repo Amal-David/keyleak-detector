@@ -105,9 +105,9 @@ function render(data) {
 
 function updateVerdict(report, url) {
   const verdict = report.verdict || {
-    label: 'SAFE TO SHIP',
-    status: 'SAFE_TO_SHIP',
-    reason: 'No findings detected in covered browser surfaces.',
+    label: 'REVIEW',
+    status: 'REVIEW',
+    reason: 'The scan results could not be read.',
   };
 
   verdictBadge.textContent = verdict.label || 'REVIEW';

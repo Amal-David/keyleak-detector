@@ -6,7 +6,7 @@
 import { COMPILED_PATTERNS } from './patterns.js';
 import {
   hostOf, isBrowserInternal, isBrowserServiceToken, isFalsePositive, isFirstPartyDomain,
-  isInfraHeader, isInSignedUrl, isPlaceholderUrl, isSessionHeader, isVendorScript,
+  isInfraHeader, isPlaceholderUrl, isSessionHeader, isSigningParameter, isVendorScript,
 } from './false-positives.js';
 import { confidenceForSeverity, normalizeFinding, redactValue } from './reporting.js';
 
@@ -70,17 +70,28 @@ function publicByDesignKey(findingType, value, content) {
 
 const CONTEXT_LENGTH = 60;
 
+// Every place a found secret appears, including repeats that made no finding.
+function secretSpans(content, secrets) {
+  const spans = [];
+  for (const { value, redacted } of secrets) {
+    for (let start = content.indexOf(value); start !== -1; start = content.indexOf(value, start + value.length)) {
+      spans.push({ start, end: start + value.length, redacted });
+    }
+  }
+  return spans.sort((left, right) => left.start - right.start);
+}
+
 // The text around a match, with every secret that reaches into it redacted.
-function contextAround(content, matchStart, matchEnd, secrets) {
+function contextAround(content, matchStart, matchEnd, spans) {
   const start = Math.max(0, matchStart - CONTEXT_LENGTH);
   const end = Math.min(content.length, matchEnd + CONTEXT_LENGTH);
   let text = start > 0 ? '...' : '';
   let position = start;
-  for (const secret of secrets) {
-    if (secret.end <= position || secret.start >= end) continue;
-    if (secret.start > position) text += content.slice(position, secret.start);
-    if (secret.start >= position || position === start) text += secret.redacted;
-    position = secret.end;
+  for (const span of spans) {
+    if (span.end <= position || span.start >= end) continue;
+    if (span.start > position) text += content.slice(position, span.start);
+    if (span.start >= position || position === start) text += span.redacted;
+    position = span.end;
   }
   if (position < end) text += content.slice(position, end);
   return (text + (end < content.length ? '...' : '')).replace(/\n/g, ' ');
@@ -128,7 +139,7 @@ export function analyzeContent(content, source = '', meta = {}) {
 
       // Checked before dedupe: an occurrence rejected for where it sits must not
       // hide a later one of the same key.
-      if (isInSignedUrl(content, match.index)) continue;
+      if (isSigningParameter(content, match.index)) continue;
       if (name === 'firebase_client_config' && !inFirebaseConfig(content, match.index, match.index + match[0].length)) continue;
 
       // Skip duplicates within this content block
@@ -147,8 +158,7 @@ export function analyzeContent(content, source = '', meta = {}) {
       let redacted = isSecret || value.length > 24 ? redactValue(value) : value;
       // redactValue keeps part of a value, which would show part of the login.
       if (name === 'http_basic_auth') redacted = '[redacted]';
-      const valueStart = match.index + match[0].indexOf(value);
-      if (isSecret) secrets.push({ start: valueStart, end: valueStart + value.length, value, redacted });
+      if (isSecret) secrets.push({ value, redacted });
 
       const finding = {
         type: entry.finding_type || name,
@@ -210,12 +220,12 @@ export function analyzeContent(content, source = '', meta = {}) {
 
   // Only now is every secret known, so a finding never shows its neighbour's.
   const hide = text => secrets.reduce((out, secret) => out.split(secret.value).join(secret.redacted), String(text || ''));
-  secrets.sort((left, right) => left.start - right.start);
+  const spans = secretSpans(content, secrets);
   return matches.map(({ finding, start, end }) => normalizeFinding({
     ...finding,
     source: hide(source),
     url: hide(meta.url),
-    context: contextAround(content, start, end, secrets),
+    context: contextAround(content, start, end, spans),
   }));
 }
 

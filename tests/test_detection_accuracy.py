@@ -7,6 +7,7 @@ import random
 import string
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from keyleak.cli import main
@@ -213,10 +214,12 @@ class HiddenFindingTests(unittest.TestCase):
                         source=f"{archive}!/{member}", evidence=Evidence(source=member), risk_reason="", remediation="")
                 for member in ("tests/a.js", "src/a.js")
             ]
+            directory = _write(root, "docs!/a.js", "")
+            findings.append(replace(findings[0], source=str(directory)))
             Path(f"{archive}!").mkdir()
             Path(f"{archive}!", "src").symlink_to("tests")
             report = apply_suppressions(ScanReport(str(archive), "archive", findings))
-        self.assertEqual([f.source for f in report.findings], [f"{archive}!/src/a.js"])
+        self.assertEqual([f.source for f in report.findings], [f"{archive}!/src/a.js", str(directory)])
 
     def test_hidden_findings_are_counted_in_the_report(self):
         with tempfile.TemporaryDirectory() as root:

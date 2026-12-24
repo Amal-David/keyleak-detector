@@ -154,6 +154,8 @@ def _in_default_path(finding: Finding, root: Path) -> bool:
         return False
     # Only the part before ``!/`` is on disk; the rest names an archive member.
     container, _, member = finding.source.partition("!/")
+    if not Path(container).is_file():
+        container, member = finding.source, ""
     path = Path(container, member)
     if path.is_absolute():
         try:

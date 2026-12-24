@@ -824,6 +824,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
     const pageOwner = details.documentUrl || details.initiator;
     const tabId = details.tabId;
     if (!normalizeOrigin(pageOwner)) return;
+    // A navigation's owner is the page with the link; the data belongs to the target.
+    const scannedPage = details.type === 'main_frame' ? details.url : pageOwner;
     const expectedEpoch = activityEpochs.current(tabId);
     const topLevelUrl = await topLevelUrlForTab(tabId);
     if (await activityIsPaused(tabId, expectedEpoch, pageOwner, topLevelUrl)) return;
@@ -837,8 +839,8 @@ chrome.webRequest.onBeforeSendHeaders.addListener(
         if (activityEpochs.current(tabId) !== expectedEpoch) return;
         const headers = details.requestHeaders.map(h => ({ name: h.name, value: h.value || '' }));
         const findings = [
-          ...analyzeHeaders(headers, 'Request Header', { pageUrl: pageOwner, url: details.url, capture_type: 'header' }),
-          ...analyzeUrl(details.url, { pageUrl: pageOwner, url: details.url, capture_type: 'url' }),
+          ...analyzeHeaders(headers, 'Request Header', { pageUrl: scannedPage, url: details.url, capture_type: 'header' }),
+          ...analyzeUrl(details.url, { pageUrl: scannedPage, url: details.url, capture_type: 'url' }),
         ];
 
         // BaaS detection from outgoing request headers
@@ -864,13 +866,15 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (!Number.isInteger(details.tabId) || details.tabId < 0 || !details.responseHeaders) return;
     const pageOwner = details.documentUrl || details.initiator;
     if (!normalizeOrigin(pageOwner)) return;
+    // A navigation's owner is the page with the link; the data belongs to the target.
+    const scannedPage = details.type === 'main_frame' ? details.url : pageOwner;
     const expectedEpoch = activityEpochs.current(details.tabId);
     const topLevelUrl = await topLevelUrlForTab(details.tabId);
     if (await activityIsPaused(details.tabId, expectedEpoch, pageOwner, topLevelUrl)) return;
     rememberTabOrigins(details.tabId, pageOwner, topLevelUrl);
     const headers = details.responseHeaders.map(h => ({ name: h.name, value: h.value || '' }));
     const findings = analyzeHeaders(headers, 'Response Header', {
-      pageUrl: pageOwner,
+      pageUrl: scannedPage,
       url: details.url,
       status: details.statusCode,
       capture_type: 'header',
