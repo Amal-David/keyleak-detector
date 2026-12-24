@@ -270,7 +270,7 @@ _INIT_SCRIPT_TEMPLATE = r"""
       type: detector.finding_type || detector.id,
       severity: detector.severity,
       source: source,
-      value: String(value).slice(0, 4096),
+      value: String(value),
       where: where,
     });
   }

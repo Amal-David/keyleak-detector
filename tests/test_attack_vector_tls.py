@@ -1,3 +1,4 @@
+import io
 import ssl
 import unittest
 from unittest import mock
@@ -32,14 +33,28 @@ class AttackVectorTLSTests(unittest.TestCase):
 
 
 class AdminEndpointTests(unittest.TestCase):
-    def _paths(self, status_for):
+    def _paths(self, answer):
+        def get(url, **_kwargs):
+            status, location, body = answer(url)
+            response = scanner.requests.Response()
+            response.status_code = status
+            response.headers["Location"] = location
+            response.raw = io.BytesIO(body.encode())
+            return response
+
         session = mock.Mock()
-        session.get.side_effect = lambda url, **_kwargs: mock.MagicMock(status_code=status_for(url))
+        session.get.side_effect = get
         findings = scanner._check_admin_endpoints("https://app.example", session, float("inf"))
         return [finding["url"] for finding in findings]
 
     def test_catch_all_responses_are_not_admin_pages(self):
-        self.assertEqual(self._paths(lambda _url: 200), [])
+        self.assertEqual(self._paths(lambda _url: (200, "", "<title>App</title>")), [])
+        self.assertEqual(self._paths(lambda url: (302, "/signin?next=" + url.rsplit("/", 1)[1], "")), [])
 
     def test_admin_page_that_differs_from_a_missing_path_is_reported(self):
-        self.assertEqual(self._paths(lambda url: 200 if url.endswith("/admin") else 404), ["https://app.example/admin"])
+        for missing_status in (404, 200):
+            with self.subTest(missing_status=missing_status):
+                self.assertEqual(self._paths(
+                    lambda url: (200, "", "<title>Admin panel</title>") if url.endswith("/admin")
+                    else (missing_status, "", "<title>Not found</title>")
+                ), ["https://app.example/admin"])

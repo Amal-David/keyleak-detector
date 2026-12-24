@@ -210,6 +210,10 @@ _PAGES = {
     "/storage": (200, "text/html", (
         f'<script>localStorage.setItem("keys", "{SECRET} {FETCH_ONLY_SECRET}");</script>'
     ).encode()),
+    "/long-key": (200, "text/html", (
+        "<script>localStorage.setItem('k', '-----BEGIN RSA PRIV' + 'ATE KEY-----' + 'Ab3d'.repeat(1700)"
+        " + '-----END RSA PRIV' + 'ATE KEY-----')</script>"
+    ).encode()),
     "/bundle": (200, "text/html", b'<script src="/bundle.js"></script>'),
     "/bundle.js": (200, "text/javascript", b"/*" + b"x " * 1_500_000 + b'*/ var key = "' + FETCH_ONLY_SECRET.encode() + b'";'),
 }
@@ -286,6 +290,10 @@ class BrowserCdpIntegrationTests(unittest.TestCase):
     def test_every_key_in_one_storage_value_is_reported(self):
         found = [f for f in self._scan("/storage").findings if f.source.startswith("localStorage")]
         self.assertEqual(len(found), 2)
+
+    def test_long_private_key_in_storage_is_reported(self):
+        found = [f.detector_id for f in self._scan("/long-key").findings]
+        self.assertIn("leak.private_key", found)
 
     def _scan(self, path):
         from keyleak.browser_scanner import run_browser_scan

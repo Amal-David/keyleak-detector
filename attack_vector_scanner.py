@@ -2,6 +2,7 @@ import calendar
 import ipaddress
 import math
 import os
+import re
 import shutil
 import socket
 import ssl
@@ -527,6 +528,15 @@ def _check_exposed_paths(
     return findings
 
 
+def _answer_shape(response: requests.Response, path: str) -> Tuple[int, str, str]:
+    """Status, redirect target and page title (or first 2 KiB), without the requested path."""
+    name = path.strip("/")
+    body = _read_snippet(response, 2048)
+    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
+    location = response.headers.get("Location", "")
+    return response.status_code, location.replace(name, ""), (title.group(1) if title else body).replace(name, "")
+
+
 def _check_admin_endpoints(
     base_url: str,
     session: requests.Session,
@@ -535,10 +545,11 @@ def _check_admin_endpoints(
     findings: List[Dict[str, Any]] = []
     # Single-page apps and login walls answer every path the same way, so only
     # an answer that differs from a path that cannot exist is evidence.
-    missing = _fetch_lightweight(session, f"{base_url.rstrip('/')}/{uuid.uuid4().hex}")
-    missing_status = None
+    missing_path = f"/{uuid.uuid4().hex}"
+    missing = _fetch_lightweight(session, f"{base_url.rstrip('/')}{missing_path}")
+    missing_answer = None
     if missing is not None:
-        missing_status = missing.status_code
+        missing_answer = _answer_shape(missing, missing_path)
         missing.close()
     for path in ADMIN_ENDPOINTS:
         if time.monotonic() >= deadline:
@@ -548,7 +559,7 @@ def _check_admin_endpoints(
         if not response:
             continue
         try:
-            if response.status_code == missing_status:
+            if _answer_shape(response, path) == missing_answer:
                 continue
             if response.status_code in {200, 204}:
                 severity = "medium"
