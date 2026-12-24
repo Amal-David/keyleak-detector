@@ -529,12 +529,15 @@ def _check_exposed_paths(
 
 
 def _answer_forms(response: requests.Response, path: str) -> Set[Tuple[int, str, str]]:
-    """Status, redirect target and first 2 KiB: as sent, and without the reflected path and per-request tokens."""
+    """Status, redirect target and first 2 KiB without per-request tokens, with and without the reflected path."""
     name = path.strip("/")
     location = response.headers.get("Location", "")
     body = _read_snippet(response, 2048)
-    normalized = re.sub(r"(?=[\w-]*\d)[\w-]{16,}", "", body.replace(name, ""))
-    return {(response.status_code, location, body), (response.status_code, location.replace(name, ""), normalized)}
+    token = r"(?=[\w-]*\d)[\w-]{16,}"
+    return {
+        (response.status_code, location, re.sub(token, "", body)),
+        (response.status_code, location.replace(name, ""), re.sub(token, "", body.replace(name, ""))),
+    }
 
 
 def _check_admin_endpoints(
