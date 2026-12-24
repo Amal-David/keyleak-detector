@@ -93,7 +93,7 @@ function render(data) {
     filtersEl.style.display = 'none';
     content.innerHTML = `
       <div class="status">
-        <strong>${escapeHtml(report.verdict?.label || 'SAFE TO SHIP')}</strong><br>
+        <strong>${escapeHtml(report.verdict?.label || 'REVIEW')}</strong><br>
         No findings detected in covered browser surfaces. Run the full local scan before release.
       </div>`;
     return;

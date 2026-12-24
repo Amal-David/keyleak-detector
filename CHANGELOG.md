@@ -50,6 +50,31 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   are not flagged, and Apache's default 404 page is not reported as an unclaimed
   Unbounce domain.
 
+### Chrome extension
+
+Not published yet: the manifest stays at 1.3.2 until the next extension release.
+
+- Sites on shared hosts such as `vercel.app`, `cloudfront.net` and
+  `github.io` are scanned. Provider and vendor domains are matched by host, so
+  `netflix.com` is no longer taken for `x.com`.
+- One storage link or signed URL in a script no longer hides every key in it.
+  Only the signed URL itself is skipped. Meta tags are scanned.
+- Error responses, `+json` types and `responseType = "json"` requests are
+  scanned, as are requests made before the pause state is known. Those are
+  dropped unread if the site is paused.
+- A provider key sent to the provider from a page, in the URL or an
+  `Authorization` header, is reported.
+- Placeholder, entropy and local-address checks match the CLI. A session token
+  in browser storage is low severity.
+- Snippets, sources and URLs redact every credential found in the same text,
+  and short credentials are no longer shown whole. Findings with a short value
+  get a new ID, so an earlier suppression of one has to be repeated.
+- A page that was not scanned, or that belongs to a provider KeyLeak skips, is
+  `REVIEW` instead of `SAFE TO SHIP`.
+- Scans that finish together no longer overwrite each other's findings, the
+  report is about the page rather than an embedded frame, and pages that extend
+  `WebSocket` keep working.
+
 ## [0.9.0] — 2026-12-11
 
 An integration and agent-use release: review local credential exposure with a

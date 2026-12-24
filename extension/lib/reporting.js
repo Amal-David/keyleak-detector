@@ -1,3 +1,5 @@
+import { isFirstPartyDomain } from './false-positives.js';
+
 const SEVERITY_ORDER = {
   info: 0,
   low: 1,
@@ -53,16 +55,19 @@ export function redactValue(value, keepStart = 12, keepEnd = 6) {
   if (value === undefined || value === null) return '';
   const text = String(value).trim();
   if (!text) return '';
-  if (text.length <= 24) return text;
+  if (text.length <= 24) {
+    const kept = Math.min(4, Math.floor(text.length / 4));
+    return `${text.slice(0, kept)}...${text.slice(text.length - kept)}`;
+  }
   return `${text.slice(0, keepStart)}...${text.slice(-keepEnd)}`;
 }
 
-export function redactSnippet(snippet, rawValue = '') {
+export function redactSnippet(snippet, rawValue = '', redactedValue = redactValue(rawValue)) {
   const text = String(snippet || '');
   const rawText = String(rawValue || '');
   if (!text) return '';
   if (rawText && text.includes(rawText)) {
-    return text.split(rawText).join(redactValue(rawText));
+    return text.split(rawText).join(redactedValue);
   }
   return text;
 }
@@ -191,7 +196,7 @@ export function normalizeFinding(raw) {
   const redactedValue = raw.redacted_value || raw.evidence?.redacted_value || redactValue(rawValue);
   const requestUrl = redactUrl(raw.url || raw.request_url || raw.evidence?.request_url || '');
   const snippet = scrubSnippet(
-    redactSnippet(raw.context || raw.snippet || raw.evidence?.snippet || '', rawValue),
+    redactSnippet(raw.context || raw.snippet || raw.evidence?.snippet || '', rawValue, redactedValue),
     redactedValue,
   );
   const detectorId = raw.detector_id || `runtime:${raw.type || 'unknown'}`;
@@ -229,7 +234,7 @@ export function normalizeFinding(raw) {
     source,
     evidence,
     redacted_value: redactedValue,
-    raw_value: rawValue ? String(rawValue).slice(0, 1000) : '',
+    raw_value: rawValue ? String(rawValue).slice(0, 4096) : '',
     risk_reason: raw.risk_reason || raw.description || `${raw.type || 'Secret'} detected in ${source}.`,
     remediation: raw.remediation || raw.recommendation || 'Review this finding and remove exposed sensitive data.',
     references: raw.references || [],
@@ -285,7 +290,7 @@ export function summarizeFindings(findings) {
   return summary;
 }
 
-export function verdictForFindings(findings) {
+export function verdictForFindings(findings, { target = '', coverage = null } = {}) {
   const summary = summarizeFindings(findings);
   if (summary.critical_severity || summary.high_severity) {
     return {
@@ -299,6 +304,16 @@ export function verdictForFindings(findings) {
       status: 'REVIEW',
       label: 'REVIEW',
       reason: 'Potential exposures or launch risks need human review.',
+    };
+  }
+  const unscanned = isFirstPartyDomain(target) || coverage?.level === 'waiting';
+  if (unscanned) {
+    return {
+      status: 'REVIEW',
+      label: 'REVIEW',
+      reason: isFirstPartyDomain(target)
+        ? 'KeyLeak does not check providers\' own sites, so this page was not scanned.'
+        : 'Nothing on this page has been scanned yet.',
     };
   }
   return {
@@ -317,15 +332,16 @@ export function buildReport(target, findings, stats = {}, extra = {}) {
   });
 
   const packs = extra.packs || ['leak', 'appsec', 'access-control'];
+  const coverage = coverageForStats(stats);
   return {
     target: redactUrl(target || ''),
     scan_mode: 'extension-launch-gate',
     generated_at: new Date().toISOString(),
-    verdict: verdictForFindings(reportFindings),
+    verdict: verdictForFindings(reportFindings, { target, coverage }),
     summary: summarizeFindings(reportFindings),
     retest_command: target ? `keyleak scan ${redactUrl(target)}` : 'keyleak scan <url>',
     findings: reportFindings,
-    coverage: coverageForStats(stats),
+    coverage,
     packs,
     pack_summary: summarizeByCategory(reportFindings, packs),
     profile: 'launch-gate',
