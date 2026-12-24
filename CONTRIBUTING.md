@@ -7,7 +7,7 @@ KeyLeak is trying to become the local runtime leak detector people run before sh
 - Add one provider detector with a fixture.
 - Add one known false-positive fixture.
 - Improve one remediation message.
-- Add one vulnerable demo file under `fixtures/`.
+- Add one vulnerable demo file under `keyleak/fixtures/vulnerable-demo/`.
 - Improve Chrome extension copy or layout.
 - Add a small docs section for a real workflow you tested.
 

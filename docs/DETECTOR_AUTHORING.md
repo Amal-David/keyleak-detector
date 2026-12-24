@@ -31,7 +31,7 @@ Avoid detectors that only match variable names like `apiKey`, `token`, or `secre
 
 ## Fixture Workflow
 
-1. Add a fixture under `fixtures/`.
+1. Add a fixture under `keyleak/fixtures/vulnerable-demo/`.
 2. Add or update a `unittest` case under `tests/`.
    `tests/test_detection_accuracy.py` checks recall per file type and false alarms
    through the CLI: add a benign sample there for a broad rule. After changing a
