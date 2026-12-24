@@ -343,13 +343,13 @@ class ScanSiteTests(unittest.TestCase):
         self.assertIn("DNS rebinding", report.extra["coverage_limitations"][0])
 
     def test_dead_link_in_a_crawl_does_not_make_the_site_incomplete(self):
-        def scan(bad_status):
+        def scan(bad_url, *reasons, status=404):
             def fake_scan(url, **kwargs):
-                status = bad_status if url.endswith("/old") else 200
+                bad = url == bad_url
                 report = ScanReport(target=url, scan_mode="browser", findings=[])
-                report.extra["http_status"] = status
+                report.extra["http_status"] = status if bad else 200
                 report.extra["coverage"] = build_coverage(
-                    "browser page", 1, int(status == 200), failed=int(status != 200),
+                    "browser page", 1, int(not bad), failed=int(bad), reasons=reasons if bad else (),
                 )
                 return report
 
@@ -357,10 +357,12 @@ class ScanSiteTests(unittest.TestCase):
             with mock.patch.object(ss, "discover_subdomains", lambda d, **k: ["example.com"]), \
                  mock.patch.object(ss, "crawl_pages", lambda hosts, **k: crawl), \
                  mock.patch.object(ss, "run_browser_scan", fake_scan):
-                return ss.scan_site("example.com", offline=True)
+                return coverage_is_incomplete(ss.scan_site("example.com", offline=True).extra["coverage"])
 
-        self.assertFalse(coverage_is_incomplete(scan(404).extra["coverage"]))
-        self.assertTrue(coverage_is_incomplete(scan(403).extra["coverage"]))
+        self.assertFalse(scan("https://example.com/old", "HTTP 404"))
+        self.assertTrue(scan("https://example.com/old", "HTTP 403", status=403))
+        self.assertTrue(scan("https://example.com/old", "HTTP 404", "Unread body"))
+        self.assertTrue(scan("https://example.com/", "HTTP 404"))
 
     def test_site_coverage_includes_crawl_and_page_egress_blocks(self):
         crawl_blocked = ss.BlockedRequestSummary()

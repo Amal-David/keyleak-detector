@@ -90,6 +90,7 @@ db.execute("SELECT * FROM users WHERE id = %s", (user_id,))
 logger.info("api key rotation finished")
 ''',
     "deploy.sh": 'git clone "https' + '://x-access-token:${GH_TOKEN}@github.com/acme/app"\n',
+    "deps.py": "# e.g. https" + "://user:token@host/path\n",
     "settings.py": 'URL = "https' + '://user:hunter2222@example.com/path"\n',
 }
 
@@ -97,6 +98,7 @@ RISKY = {
     "sql_injection_lead": [
         'db.query("SELECT * FROM users WHERE id = " + req.query.id)',
         "db.query(`SELECT * FROM users WHERE id = ${id}`)",
+        'db.query("SELECT * from users WHERE id = " + req.query.id)',
         'cursor.execute(f"SELECT * FROM users WHERE id = {user_id}")',
         "cur.execute('DELETE FROM users WHERE id = %s' % user_id)",
         '$sql = "SELECT * FROM users WHERE id = $id";',
@@ -155,6 +157,16 @@ class RecallTests(unittest.TestCase):
                 _write(root, ".env", f'{name}={KEYS["gemini_api_key"]}\n')
                 self.assertEqual(_scan(root)[0], 2)
 
+    def test_url_login_redacts_user_and_password_on_any_host(self):
+        user, password = _github_token(), _chars(16)
+        for host in ("api.prod-acme.com", "[2001:db8::10]"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as root:
+                _write(root, "a.js", "const u = '" + "https" + f"://{user}:{password}@{host}/v1';\n")
+                _code, report = _scan(root)
+                self.assertIn("http_basic_auth", [finding["type"] for finding in report["findings"]])
+                snippets = [f["evidence"]["snippet"] for f in report["findings"] if f["type"] == "http_basic_auth"]
+                self.assertFalse([s for s in snippets if user in s or password in s])
+
     def test_lead_rules_still_report_risky_code(self):
         detectors = {detector.id: detector for detector in DETECTORS}
         for detector_id, samples in RISKY.items():
@@ -188,6 +200,20 @@ class HiddenFindingTests(unittest.TestCase):
             root = Path(parent) / "demo" / "tests" / "project"
             _write(root, "src/app.js", f'const url = "{KEYS["database_url"]}";\n')
             self.assertEqual(_scan(root)[0], 2)
+
+    def test_default_paths_apply_inside_an_archive(self):
+        from keyleak.models import Evidence, Finding, ScanReport
+        from keyleak.suppressions import apply_suppressions
+
+        with tempfile.TemporaryDirectory() as root:
+            archive = _write(root, "release.zip", "")
+            findings = [
+                Finding(type="database_url", severity="critical", confidence=0.9, detector_id="leak.database_url",
+                        source=f"{archive}!/{member}", evidence=Evidence(source=member), risk_reason="", remediation="")
+                for member in ("tests/a.js", "src/a.js")
+            ]
+            report = apply_suppressions(ScanReport(str(archive), "archive", findings))
+        self.assertEqual([f.source for f in report.findings], [f"{archive}!/src/a.js"])
 
     def test_hidden_findings_are_counted_in_the_report(self):
         with tempfile.TemporaryDirectory() as root:

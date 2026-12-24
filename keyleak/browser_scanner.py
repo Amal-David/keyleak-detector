@@ -789,7 +789,8 @@ class _CdpNetworkCapture:
                 payload = _cdp_send(self.cdp, "Network.getResponseBody", {"requestId": request_id})
             except Exception as exc:
                 _LOG.debug("CDP response body unavailable for %s: %s", request_id, exc, exc_info=True)
-                if status == 200 and record.get("method") in {"GET", "POST"}:
+                has_body = isinstance(status, int) and status not in {204, 205} and not 300 <= status < 400
+                if has_body and record.get("method") not in {"HEAD", "OPTIONS"}:
                     self.unread_bodies += 1
                 return
             body = _decode_cdp_body(payload)
@@ -1131,10 +1132,17 @@ def _merge_page_findings(
         finding = _to_finding(entry, url, run_salt)
         detector = detectors.get(finding.detector_id)
         if detector is not None:
-            hits = scan_text(str(entry.get("value") or ""), finding.source, [detector], run_salt=run_salt)
-            if not hits:
+            value = str(entry.get("value") or "")
+            match = detector.compile().search(value)
+            if not match:
                 continue
-            finding.evidence.redacted_value = hits[0].evidence.redacted_value
+            secret = match.group(detector.capture_group or 1) if match.groups() else match.group(0)
+            redacted = redact_value(secret, run_salt=run_salt)
+            # Some filters need the text around the match, which can hold other keys.
+            hits = scan_text(str(entry.get("context") or value), finding.source, [detector], run_salt=run_salt)
+            if redacted not in {hit.evidence.redacted_value for hit in hits}:
+                continue
+            finding.evidence.redacted_value = redacted
         identity = (finding.detector_id, finding.evidence.redacted_value)
         if finding.source == "document" and identity in in_responses:
             continue

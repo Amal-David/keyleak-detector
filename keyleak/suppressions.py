@@ -155,7 +155,9 @@ def _in_default_path(finding: Finding, root: Path) -> bool:
     path = Path(finding.source)
     if path.is_absolute():
         try:
-            path = path.resolve().relative_to(root)
+            path = path.resolve()
+            member = str(path).removeprefix(f"{root}!/")
+            path = Path(member) if member != str(path) else path.relative_to(root)
         except ValueError:
             return False
         if not path.parts:

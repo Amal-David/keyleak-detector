@@ -79,6 +79,7 @@ class LifecycleAuditTests(unittest.TestCase):
 
         self.assertEqual(audit("node -e \"try{require('./postinstall')}catch(e){}\""), [])
         self.assertTrue(audit("node -e \"require('child_process').execSync('id')\""))
+        self.assertTrue(audit("node -e \"\nrequire('child_process').execSync('id')\""))
 
     def test_flags_non_pipe_download_exec_forms(self):
         # Gate D2-FN: command-substitution and PowerShell stagers (not just pipe).

@@ -156,8 +156,8 @@ WEB_PROFILE_PACKS = {
 
 
 _SQL_STATEMENT = (
-    r"(?:SELECT\s[^\"'`;]{1,160}?\sFROM\s"
-    r"|select\s+(?:distinct\s+)?(?:\*|[\w.()*]+(?:\s*,\s*[\w.()*]+)*)\s+from\s"
+    r"(?:SELECT\s[^\"'`;]{1,160}?\s(?:FROM|from)\s"
+    r"|select\s+(?:distinct\s+)?(?:\*|[\w.()*]+(?:\s*,\s*[\w.()*]+)*)\s+(?:FROM|from)\s"
     r"|(?:INSERT\s+INTO|insert\s+into|DELETE\s+FROM|delete\s+from)\s"
     r"|(?:UPDATE|update)\s+[\w.\[\]]+\s+(?:SET|set)\s)"
 )
@@ -435,12 +435,12 @@ DETECTORS = [
     ),
     Detector(
         "http_basic_auth",
-        r"\bhttps?://[\w.%+-]+:([^@\s/'\"`<>]+)@[A-Za-z0-9.-]+",
+        r"\bhttps?://([\w.%+-]+:[^@\s/'\"`<>]{6,})@(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])",
         "high",
         "HTTP Basic Auth credentials embedded in a URL.",
         "Rotate the credentials and replace URL-embedded credentials with a safer authentication mechanism.",
         ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
-        6,
+        8,
         1,
         attack_scenario="Credentials in URLs land in browser history, web-server logs, HTTP `Referer` headers, and CI logs. Anyone with read access to those logs escalates straight to whatever the credential authenticates against.",
     ),
@@ -661,7 +661,7 @@ DETECTORS = [
     ),
     Detector(
         "webhook_url",
-        r"\bhttps?://[^\s'\"<>]*webhook[^\s'\"<>]*[/=](?=[\w-]*\d)[\w-]{20,}",
+        r"\bhttps?://[^\s'\"<>]{0,200}?webhook[^\s'\"<>]{0,200}?[/=](?=[\w-]{0,200}\d)[\w-]{20,}",
         "medium",
         "Webhook URL exposed.",
         "Review whether the webhook is secret-bearing, rotate it if sensitive, and add authentication where possible.",

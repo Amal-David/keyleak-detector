@@ -47,7 +47,7 @@ _DANGER_PATTERNS: Tuple[Tuple[Optional[re.Pattern], str, str], ...] = (
     (re.compile(r"/dev/tcp/", re.I), "opens a raw TCP socket (reverse-shell shape)", "high"),
     # ``node -e "try{require('./postinstall')}catch(e){}"`` only runs a file the
     # package already ships (core-js does this), so inline code needs a co-signal.
-    (re.compile(r"\beval\s*\(|\bnode\s+(?:-e|--eval)\b(?=.*(?:https?\b|child_process|exec|spawn|fetch|atob"
+    (re.compile(r"\beval\s*\(|\bnode\s+(?:-e|--eval)\b(?=[\s\S]*(?:https?\b|child_process|exec|spawn|fetch|atob"
                 r"|base64|fromCharCode|\\x[0-9a-f]{2}))", re.I),
      "runs inline eval / node -e code during install", "high"),
     (re.compile(r"\b(?:powershell|pwsh)\b.*(?:IEX|Invoke-Expression|downloadString|FromBase64String)", re.I),

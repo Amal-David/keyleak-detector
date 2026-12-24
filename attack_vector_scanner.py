@@ -529,12 +529,10 @@ def _check_exposed_paths(
 
 
 def _answer_shape(response: requests.Response, path: str) -> Tuple[int, str, str]:
-    """Status, redirect target and page title (or first 2 KiB), without the requested path."""
+    """Status, redirect target and first 2 KiB, without the requested path or per-request tokens."""
     name = path.strip("/")
-    body = _read_snippet(response, 2048)
-    title = re.search(r"<title[^>]*>(.*?)</title>", body, re.IGNORECASE | re.DOTALL)
-    location = response.headers.get("Location", "")
-    return response.status_code, location.replace(name, ""), (title.group(1) if title else body).replace(name, "")
+    body = re.sub(r"[\w-]*\d[\w-]*", "", _read_snippet(response, 2048).replace(name, ""))
+    return response.status_code, response.headers.get("Location", "").replace(name, ""), body
 
 
 def _check_admin_endpoints(

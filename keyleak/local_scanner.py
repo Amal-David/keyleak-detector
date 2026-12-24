@@ -944,7 +944,7 @@ def _is_local_dev_url(value: object) -> bool:
 
 # A login whose password is interpolated or masked at runtime, or whose host is
 # reserved for documentation (RFC 2606) or local use, cannot be a leaked one.
-_URL_LOGIN_RE = re.compile(r"://[^:@/\s]*:(?P<password>[^@\s]+)@(?P<host>[A-Za-z0-9.-]+)")
+_URL_LOGIN_RE = re.compile(r"://[^:@/\s]*:(?P<password>[^@\s]+)@(?P<host>[A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])")
 _INTERPOLATED_VALUE_RE = re.compile(r"\$\{?[A-Za-z_]\w*\}?|\$\(.*|\{.*\}|<.*>|%\w+%|%[sd]|\*+|\[.*\]|\.{3,}")
 _DOCUMENTATION_HOST_RE = re.compile(r"(?:^|\.)example(?:\.(?:com|org|net))?$", re.IGNORECASE)
 
@@ -960,6 +960,7 @@ def _is_placeholder_url_login(value: str) -> bool:
         or _INTERPOLATED_VALUE_RE.fullmatch(password)
         or any(marker in password for marker in _TEMPLATE_MARKERS)
         or password.lower() in _PLACEHOLDER_DB_PASSWORDS
+        or _is_placeholder(password, min_length=0)
     )
 
 

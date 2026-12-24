@@ -731,8 +731,14 @@ def scan_site(
                     target_guard=target_guard,
                 )
                 page_coverage = report.extra.get("coverage")
-                # A dead link met while crawling is not an unscanned page.
-                dead_link = total > 1 and report.extra.get("http_status") in {404, 410}
+                # A dead link met while crawling is not an unscanned page, but a
+                # missing host root is, and so is any other gap on the page.
+                dead_link = (
+                    report.extra.get("http_status") in {404, 410}
+                    and urlsplit(url).path not in {"", "/"}
+                    and isinstance(page_coverage, dict)
+                    and len(page_coverage.get("reasons") or []) == 1
+                )
                 if page_coverage is not None and not dead_link and coverage_is_incomplete(page_coverage):
                     reasons = page_coverage.get("reasons") if isinstance(page_coverage, dict) else None
                     valid_reasons = []
