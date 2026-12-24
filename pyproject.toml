@@ -1,13 +1,13 @@
 [tool.poetry]
 name = "keyleak-detector"
 version = "0.9.0"
-description = "Runtime leak detector for modern web apps — finds exposed API keys, BaaS misconfigurations (Supabase/Firebase RLS), and secrets in JS bundles, with a Chrome extension for real-time detection."
+description = "Find the API keys and open Supabase/Firebase tables your live web app exposes. Scans code, JS bundles, source maps, and browser traffic."
 authors = ["Amal David <amal@utopianlabs.co>"]
 maintainers = ["Amal David <amal@utopianlabs.co>"]
 license = "MIT"
 readme = "README.md"
 packages = [{include = "keyleak"}]
-keywords = ["security", "api-keys", "secrets", "supabase", "firebase", "baas", "vulnerability-scanner"]
+keywords = ["secret-scanner", "api-keys", "leak-detection", "security", "supabase", "firebase", "devsecops", "sarif"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -17,7 +17,8 @@ classifiers = [
 ]
 
 [tool.poetry.urls]
-"Homepage" = "https://github.com/Amal-David/keyleak-detector"
+"Homepage" = "https://keyleakdetector.com"
+"Repository" = "https://github.com/Amal-David/keyleak-detector"
 "Bug Tracker" = "https://github.com/Amal-David/keyleak-detector/issues"
 "Security" = "https://github.com/Amal-David/keyleak-detector/security/policy"
 
