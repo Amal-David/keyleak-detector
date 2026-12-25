@@ -48,6 +48,8 @@ test('service worker waits for startup privacy migration before persisting tab d
     },
     webRequest: {
       onBeforeRequest: register('before-request'),
+      onCompleted: register('completed'),
+      onErrorOccurred: register('request-error'),
       onBeforeSendHeaders: register('before-headers'),
       onHeadersReceived: register('headers-received'),
     },

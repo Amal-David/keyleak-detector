@@ -27,6 +27,8 @@ function fakeChrome({ slowReads = false, native = {} } = {}) {
     tabs: { onUpdated: register('updated'), onRemoved: register('removed') },
     webRequest: {
       onBeforeRequest: register('before-request'),
+      onCompleted: register('completed'),
+      onErrorOccurred: register('request-error'),
       onBeforeSendHeaders: register('before-headers'),
       onHeadersReceived: register('headers-received'),
     },
@@ -88,7 +90,16 @@ test('findings survive in-app navigation and go when another page loads', async 
     await settle();
     assert.equal(await verdict(), 'BLOCK_SHIP');
 
-    listeners['before-request']({ tabId: 7, documentLifecycle: 'active' });
+    // A download link requests a document but the page stays.
+    listeners['before-request']({ tabId: 7, requestId: '1', documentLifecycle: 'active' });
+    listeners.completed({ tabId: 7, requestId: '1' });
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    listeners.updated(7, { status: 'loading', url: PAGE });
+    await settle();
+    assert.equal(await verdict(), 'BLOCK_SHIP');
+
+    listeners['before-request']({ tabId: 7, requestId: '2', documentLifecycle: 'active' });
+    listeners.completed({ tabId: 7, requestId: '2' });
     listeners.updated(7, { status: 'loading' });
     await settle();
     assert.notEqual(await verdict(), 'BLOCK_SHIP');

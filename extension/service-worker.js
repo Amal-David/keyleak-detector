@@ -63,7 +63,7 @@ const tabCache = new Map();
 const activityEpochs = new ActivityEpochs();
 const tabObservedOrigins = new Map();
 const topLevelUrls = new Map();
-const requestedDocuments = new Set();
+const requestedDocuments = new Map();
 let pausedOriginsCache = null;
 let pausedOriginsLoading = null;
 let pausedOriginsRevision = 0;
@@ -813,10 +813,20 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.webRequest.onBeforeRequest.addListener(
   (details) => {
-    if (details.documentLifecycle !== 'prerender') requestedDocuments.add(details.tabId);
+    if (details.documentLifecycle !== 'prerender') requestedDocuments.set(details.tabId, details.requestId);
   },
   { urls: ['<all_urls>'], types: ['main_frame'] },
 );
+
+// A download or an empty reply leaves the page open. A real page load reports
+// 'loading' just after its request ends, so forget a request that did not.
+function expireDocumentRequest({ tabId, requestId }) {
+  setTimeout(() => {
+    if (requestedDocuments.get(tabId) === requestId) requestedDocuments.delete(tabId);
+  }, 1000);
+}
+chrome.webRequest.onCompleted.addListener(expireDocumentRequest, { urls: ['<all_urls>'], types: ['main_frame'] });
+chrome.webRequest.onErrorOccurred.addListener(expireDocumentRequest, { urls: ['<all_urls>'], types: ['main_frame'] });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   const previousUrl = topLevelUrls.get(tabId);
