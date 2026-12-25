@@ -298,7 +298,7 @@ DETECTORS = [
     ),
     Detector(
         "aws_secret_key",
-        r"(?:\baws.{0,30}(?:secret|access).{0,20}|\b(?:AKIA|ASIA)[0-9A-Z]{16}[\"']?\s*,?\s*[\"']?(?:aws_)?secret[\w-]{0,20})[\"'\s:=]+(?![0-9a-f]{40}\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
+        r"(?:\baws.{0,30}(?:secret|access).{0,20}|\b(?:AKIA|ASIA)[0-9A-Z]{16}[\"']?\s*(?:,\s*)?[\"']?(?:aws_)?secret[\w-]{0,20})[\"'\s:=]+(?![0-9a-f]{40}\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
         "critical",
         "AWS secret access key-like value exposed.",
         "Rotate the AWS secret, review CloudTrail activity, and use IAM roles or a secret manager instead.",

@@ -35,9 +35,8 @@ DISABLE_DEFAULTS_ENV = "KEYLEAK_NO_DEFAULT_SUPPRESSIONS"
 
 
 # Paths whose findings are hidden unless the user passes
-# ``--no-default-suppressions``. In a 313-repo dogfood these held 82% of the
-# critical matches: fixtures, examples and local compose files. Directories are
-# matched as whole path segments below the scan root, so where the project is
+# ``--no-default-suppressions``: fixtures, examples and test setups. Directories
+# are matched as whole path segments below the scan root, so where the project is
 # checked out never matters. File patterns are matched against the file name.
 DEFAULT_HIDDEN_DIRECTORIES = (
     "fixtures",

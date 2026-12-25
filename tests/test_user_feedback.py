@@ -10,6 +10,7 @@ import os
 import socket
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -177,6 +178,9 @@ class _Site(http.server.BaseHTTPRequestHandler):
             })),
             "/nomap": ("text/html", "<script src=/gone.js></script>"),
             "/gone.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=gone.js.map"),
+            "/slowmap": ("text/html", "<script src=/slow.js></script>"),
+            "/slow.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=slow.js.map"),
+            "/slow.js.map": ("application/json", " " * 400),
             "/poll": ("text/html", f'<script>var t="{self.INLINE_KEY}";setInterval(()=>fetch("/ping"),100)</script>'),
             "/ping": ("text/plain", "ok"),
         }
@@ -184,7 +188,16 @@ class _Site(http.server.BaseHTTPRequestHandler):
         self.send_response(200 if self.path in pages else 404)
         self.send_header("Content-Type", kind)
         self.end_headers()
-        self.wfile.write(body.encode())
+        if self.path != "/slow.js.map":
+            self.wfile.write(body.encode())
+            return
+        try:
+            for byte in body.encode():
+                self.wfile.write(bytes([byte]))
+                self.wfile.flush()
+                time.sleep(0.1)
+        except OSError:
+            pass  # The scanner hung up.
 
     def log_message(self, *_args):
         pass
@@ -222,6 +235,13 @@ class LivePageTests(unittest.TestCase):
 
     def test_a_source_map_that_is_not_published_is_not_a_gap(self):
         self.assertEqual(self._scan("/nomap")[1]["coverage_status"], "complete")
+
+    def test_a_source_map_that_trickles_in_does_not_hold_up_the_scan(self):
+        with mock.patch("keyleak.browser_scanner.SOURCE_MAP_SECONDS", 2):
+            started = time.monotonic()
+            report = self._scan("/slowmap")[1]
+        self.assertLess(time.monotonic() - started, 35)
+        self.assertEqual(report["coverage_status"], "incomplete")
 
     def test_a_page_that_never_goes_quiet_is_scanned_and_marked_incomplete(self):
         _code, report = self._scan("/poll", budget="5")

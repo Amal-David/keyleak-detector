@@ -162,7 +162,7 @@ def format_markdown(report: ScanReport) -> str:
                 "",
                 f"### {item['severity'].upper()}: {item['type']}",
                 f"- ID: `{item['id']}`",
-                f"- Source: `{item['source']}`",
+                f"- Source: `{_location(item)}`",
                 f"- Pack: `{item.get('category') or 'unknown'}`",
                 f"- Evidence: `{item['evidence']['redacted_value']}`",
             ]
@@ -665,7 +665,7 @@ def report_to_text(report: ScanReport) -> str:
         if probe := _probe_result(finding["evidence"]):
             lines.append("  Probe: " + probe)
         remediation = _remediation_details(finding)
-        fix = remediation["fix_steps"][0] if remediation["structured"] and remediation["fix_steps"] else finding["remediation"]
+        fix = (remediation.get("fix_steps") or [remediation["legacy"]])[0]
         if fix:
             lines.append(f"  Fix: {fix}")
     if len(payload["findings"]) > 10:

@@ -26,6 +26,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -232,6 +234,7 @@ _RUN_ANALYZER_SCRIPT = """async () => {
   return findings;
 }"""
 MAX_SOURCE_MAPS = 20
+SOURCE_MAP_SECONDS = 30
 CDP_MAX_BODY_BYTES = MAX_RESPONSE_BYTES
 CDP_MAX_TOTAL_BUFFER_BYTES = 5 * CDP_MAX_BODY_BYTES
 CDP_TEXT_HINTS = (
@@ -1004,19 +1007,33 @@ def run_browser_scan(
         except Exception:
             pass
 
+        source_map_deadline = time.monotonic() + SOURCE_MAP_SECONDS
+
         def fetch_source_map(map_url: str) -> Optional[str]:
+            remaining = source_map_deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("source maps exceeded their time limit")
             if browser_request_block_reason(map_url, bounded_guard):
                 raise SSRFBlocked("Source map address is not allowed.")
-            with fetch_browser_request("GET", map_url, proxies=requests_proxies(proxy), timeout=15, stream=True) as reply:
+            with fetch_browser_request("GET", map_url, proxies=requests_proxies(proxy), timeout=min(15, remaining), stream=True) as reply:
                 if reply.status_code in (404, 410):
                     return None  # Named by the script but not published.
                 if reply.status_code != 200:
                     raise ValueError("source map request was not successful")
-                body = b""
-                for chunk in reply.iter_content(chunk_size=64 * 1024):
-                    body += chunk
-                    if len(body) > MAX_RESPONSE_BYTES:
-                        raise ValueError("source map exceeds the size limit")
+                # One read can wait for a server that sends a byte at a time.
+                cutoff = threading.Timer(max(0, source_map_deadline - time.monotonic()), reply.raw.shutdown)
+                cutoff.daemon = True
+                cutoff.start()
+                body = bytearray()
+                try:
+                    for chunk in reply.iter_content(chunk_size=64 * 1024):
+                        body += chunk
+                        if len(body) > MAX_RESPONSE_BYTES:
+                            raise ValueError("source map exceeds the size limit")
+                finally:
+                    cutoff.cancel()
+                if time.monotonic() >= source_map_deadline:
+                    raise TimeoutError("source maps exceeded their time limit")
                 return body.decode("utf-8", errors="replace")
 
         unread_maps = cdp_capture.scan_source_maps(fetch_source_map) if cdp_capture else 0
