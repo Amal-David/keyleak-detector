@@ -829,11 +829,8 @@ def _effective_includes(includes: Sequence[str], packs: Tuple[str, ...]) -> Tupl
     return tuple(sorted(requested))
 
 
-_ASSIGNED_NAME = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]{0,39})[\"'`]?\s{0,4}[:=]\s{0,4}[\"'`]?$")
-
-
-# In https://USER:TOKEN@host the "name" is the other half of the login.
-_URL_LOGIN = re.compile(r"://[^\s/?#]*$")
+# A bare colon also joins two halves of one login, as in "USER:TOKEN" or https://USER:TOKEN@host.
+_ASSIGNED_NAME = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]{0,39})[\"'`]?\s{0,4}(?:=|:(?=[\s\"'`]))\s{0,4}[\"'`]?$")
 
 
 def _assigned_name(content: str, start: int) -> str:
@@ -842,11 +839,8 @@ def _assigned_name(content: str, start: int) -> str:
     Reports quote nothing else from the file: any nearby text can hold a
     credential that no selected detector recognises.
     """
-    before = content[max(0, start - 300):start]
-    match = _ASSIGNED_NAME.search(before)
+    match = _ASSIGNED_NAME.search(content[max(0, start - 60):start])
     if not match or mask_secrets(match.group(1)) != match.group(1):
-        return ""
-    if _URL_LOGIN.search(before[:match.start(1)]):
         return ""
     return match.group(1)
 

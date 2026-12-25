@@ -14,6 +14,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   variable name and the redacted value. Review reports you have shared, including
   JSON that the GitHub Action uploaded, and rotate any key that appears in them.
   Commands that read an older report mask the keys they recognise in it.
+- A provider key anywhere in a web address is masked in reports, whatever the
+  parameter is called.
 
 ### Fixed
 
