@@ -6,6 +6,12 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.9.1] — 2026-12-25
+
+A fix release: reports could show keys and passwords from the text around a
+finding, and several cases looked safe with a leak present. The Chrome extension
+version is 1.4.1.
+
 ### Security
 
 - Reports no longer quote the text around a finding. In 0.9.0 and earlier,
@@ -57,7 +63,6 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 - Local scans skip `.keyleak/`, and audits add a `.gitignore` to
   `.keyleak/audits/`, so a scan no longer reports findings in earlier audit
   output and `git add` does not pick it up.
-
 - Chrome extension: a leak stays listed when a single-page app changes route, a
   reload scans the current script instead of a cached copy, and leaks from a full
   scan count towards the verdict and every export. Each case could show SAFE TO

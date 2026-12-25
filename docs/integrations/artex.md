@@ -25,7 +25,7 @@ what was tested. This brief is not evidence of maintainer endorsement.
 
 ## Minimal recipe to validate upstream
 
-1. Install `keyleak-detector==0.9.0` in an isolated Python 3.12+ environment.
+1. Install `keyleak-detector==0.9.1` in an isolated Python 3.12+ environment.
 2. Select a local plaintext artifact exported from an authorized assessment.
    Retain its original provenance separately. Keep raw captures private.
 3. Scan that local artifact and write reports outside the scanned directory:

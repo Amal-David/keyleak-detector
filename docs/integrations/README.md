@@ -12,11 +12,11 @@ partnership or a completed importer:
 
 ## Generate the synthetic examples
 
-From a checkout of the `v0.9.0` release, use Python 3.12 or newer with the matching
+From a checkout of the `v0.9.1` release, use Python 3.12 or newer with the matching
 KeyLeak package installed:
 
 ```bash
-python -m pip install 'keyleak-detector==0.9.0'
+python -m pip install 'keyleak-detector==0.9.1'
 python -I examples/integrations/offline_evidence_demo.py --out /tmp/keyleak-integration-demo
 ```
 

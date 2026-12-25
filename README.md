@@ -73,7 +73,7 @@ To pass results to another tool, see the [offline integration examples](https://
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: Amal-David/keyleak-detector@v0.9.0
+- uses: Amal-David/keyleak-detector@v0.9.1
   with:
     mode: local
     fail-on: high

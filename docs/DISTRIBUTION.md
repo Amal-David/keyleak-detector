@@ -129,7 +129,7 @@ Before this change, the CLI and `scan_site()` could try to install missing
 explicitly opt in. Setting `KEYLEAK_NO_AUTO_INSTALL=0` alone does not opt in.
 Unknown nonempty opt-out values now fail closed instead of being ignored.
 
-The project is version 0.9.0 / beta. Do not
+The project is version 0.9.1 / beta. Do not
 republish an existing version. A maintainer must select a new release version
 and tag only after reviewing and validating the changes.
 
@@ -185,8 +185,8 @@ program application, or download-count inflation is performed by this change.
 
 ## Current versions
 
-The Python package version in this repository is **0.9.0**. It reaches PyPI when the
-`v0.9.0` GitHub Release is published and its publishing job succeeds. The extension Web Store
+The Python package version in this repository is **0.9.1**. It reaches PyPI when the
+`v0.9.1` GitHub Release is published and its publishing job succeeds. The extension Web Store
 listing and downloadable ZIP can have different versions because store updates
 require a separate submission.
 
