@@ -127,6 +127,11 @@ test('a full scan leak reaches the verdict and every export, and scripts are rea
     await send({ action: 'analyze_remote_url', data: { url: 'https://app.acme.dev/app.js', captureType: 'external-script' } }, PAGE);
     // An old cached copy would hide a leak added since, or keep reporting a fixed one.
     assert.deepEqual(caches, ['no-cache']);
+    const verdict = async () => (await send({ action: 'get_findings', tabId: 7 })).report.verdict.status;
+    assert.equal(await verdict(), 'SAFE_TO_SHIP');
+    // The guard refuses this address, so the page was not fully checked.
+    await send({ action: 'analyze_remote_url', data: { url: 'http://127.0.0.1:5173/main.js', captureType: 'external-script' } }, PAGE);
+    assert.equal(await verdict(), 'REVIEW');
 
     const scan = await send({ action: 'run_full_scan', tabId: 7, url: PAGE });
     assert.equal(scan.ok, true, scan.error);

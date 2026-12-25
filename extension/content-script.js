@@ -230,6 +230,14 @@ if (document.readyState === 'loading') {
   scanPageContent();
 }
 
+// Back and Forward can show a kept copy of the page, with no new load to scan.
+window.addEventListener('pageshow', (event) => {
+  if (!event.persisted || !chrome.runtime?.id) return;
+  chrome.runtime.sendMessage({ action: 'page_restored' }, () => {
+    if (!chrome.runtime.lastError) scanPageContent();
+  });
+});
+
 // Also observe for dynamically added scripts
 observer = new MutationObserver((mutations) => {
   if (ownerPaused || topLevelPaused) return;

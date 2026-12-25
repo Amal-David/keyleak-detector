@@ -62,6 +62,8 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   reload scans the current script instead of a cached copy, and leaks from a full
   scan count towards the verdict and every export. Each case could show SAFE TO
   SHIP with a leak present.
+- Chrome extension: a page shown again with Back or Forward is rescanned, and a
+  script the extension cannot read makes the verdict REVIEW instead of SAFE TO SHIP.
 - Chrome extension: HTML comments are scanned, an open popup updates by itself,
   findings come before coverage details, and RESTORE SUPPRESSED undoes SUPPRESS ID.
   Before results arrive the popup says CHECKING.

@@ -50,6 +50,7 @@ const EMPTY_STATS = {
   dataAttrs: 0,
   metaTags: 0,
   externalScripts: 0,
+  skippedScripts: 0,
   sourceMaps: 0,
   storage: 0,
   websockets: 0,
@@ -408,6 +409,9 @@ async function fetchAndAnalyzeRemote(tabId, { url, source, pageUrl, captureType 
   if (captureType === 'source-map') data.stats.sourceMaps += 1;
   else if (captureType === 'devtools') data.stats.devtoolsBodies += 1;
   else data.stats.externalScripts += 1;
+  if (!await persistTabData(tabId, data, expectedEpoch)) {
+    return { ok: true, skipped: true, reason: 'origin_paused' };
+  }
 
   const findings = analyzeContent(body, source || resolvedUrl, {
     pageUrl,
@@ -728,6 +732,12 @@ async function handleMessage(message, sender) {
     }
   }
 
+  if (message.action === 'page_restored') {
+    if (!Number.isInteger(sender.tab?.id)) return { ok: false, error: 'No tab.' };
+    activityEpochs.advance(sender.tab.id);
+    return clearTab(sender.tab.id);
+  }
+
   if (message.action === 'restore_suppressed') return restoreSuppressed();
 
   if (message.action === 'run_full_scan') {
@@ -774,7 +784,14 @@ async function handleMessage(message, sender) {
   }
 
   if (message.action === 'analyze_remote_url') {
-    return fetchAndAnalyzeRemote(analysisTabId, message.data || {}, message.expectedEpoch);
+    const { url, pageUrl, captureType } = message.data || {};
+    const result = await fetchAndAnalyzeRemote(analysisTabId, message.data || {}, message.expectedEpoch);
+    if (result.skipped && result.reason !== 'origin_paused' && captureType === 'external-script' && normalizeOrigin(url)) {
+      const tabData = await readTabData(analysisTabId, pageUrl);
+      tabData.stats.skippedScripts += 1;
+      await persistTabData(analysisTabId, tabData, message.expectedEpoch);
+    }
+    return result;
   }
 
   if (message.action === 'analyze_devtools_content') {
