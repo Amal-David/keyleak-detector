@@ -481,8 +481,8 @@ def scan_text(
                 continue
             if detector.id == "firebase_client_config" and not _in_firebase_config(content, match.start(), match.end()):
                 continue
-            line += content.count("\n", line_offset, match.start())
-            line_offset = match.start()
+            line += content.count("\n", line_offset, token_start)
+            line_offset = token_start
             # Q.6 + Q.9 — AIza referrer-restricted keys: Google's Firebase /
             # Maps / Analytics keys are designed to live in client code.
             # Downgrade severity if ANY client-side marker (firebaseConfig,
@@ -498,6 +498,9 @@ def scan_text(
                 # these findings carry the plain text only.
                 effective_severity, validation_status, remediation_v2 = "low", "public_by_design", None
                 risk_reason, remediation = public_key
+            elif is_supabase_admin_jwt(detector.id, raw_value):
+                effective_severity, validation_status, remediation_v2 = "critical", detector.validation_status, None
+                risk_reason, remediation = SUPABASE_ADMIN_KEY_TEXT
             else:
                 effective_severity, validation_status = detector.severity, detector.validation_status
                 risk_reason, remediation = detector.description, detector.remediation
@@ -1046,6 +1049,10 @@ _SUPABASE_ANON_KEY_TEXT = (
     "Supabase anon key. Public by design: row-level security protects the data, not the key.",
     "Confirm RLS is enabled on every table, then run a scan with --baas-validate to test access.",
 )
+SUPABASE_ADMIN_KEY_TEXT = (
+    "Supabase service_role key. It bypasses row-level security and can read and change every table.",
+    "Rotate the key in the Supabase dashboard and use it only in server code. Client code needs the anon or publishable key.",
+)
 
 
 def _in_firebase_config(content: str, start: int, end: int) -> bool:
@@ -1067,9 +1074,13 @@ def _in_firebase_config(content: str, start: int, end: int) -> bool:
     return bool(_FIREBASE_CONFIG_PROPERTY.search(content, opening, closing.start()))
 
 
-def _is_supabase_anon_jwt(token: str) -> bool:
+def _supabase_role(token: str) -> str:
     claims = _decode_jwt_claims(token)
-    return isinstance(claims, dict) and claims.get("role") == "anon" and claims.get("iss") == "supabase"
+    return str(claims.get("role") or "") if isinstance(claims, dict) and claims.get("iss") == "supabase" else ""
+
+
+def is_supabase_admin_jwt(detector_id: str, value: object) -> bool:
+    return detector_id in {"jwt_token", "bearer_token"} and _supabase_role(str(value)) == "service_role"
 
 
 def _public_by_design_key(detector_id: str, raw_value: object, content: str) -> Optional[Tuple[str, str]]:
@@ -1083,7 +1094,7 @@ def _public_by_design_key(detector_id: str, raw_value: object, content: str) -> 
             for match in _FIREBASE_KEY_ASSIGNMENT.finditer(content)
         ):
             return _GOOGLE_BROWSER_KEY_TEXT
-    if detector_id in {"jwt_token", "bearer_token"} and _is_supabase_anon_jwt(value):
+    if detector_id in {"jwt_token", "bearer_token"} and _supabase_role(value) == "anon":
         return _SUPABASE_ANON_KEY_TEXT
     return None
 

@@ -17,11 +17,56 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 - A provider key anywhere in a web address is masked in reports, whatever the
   parameter is called.
 
+### Added
+
+- Supabase `sb_secret_` keys are detected. A legacy `service_role` key is now
+  critical in local, browser and extension scans; it was medium.
+- `browser-scan` reads the source maps that a page's scripts name, when they are
+  on the same origin, and scans the original sources inside them.
+- `keyleak --version`. `keyleak local` scans the current folder when no path is
+  given. `keyleak explain` accepts the short name that reports print.
+
+### Changed
+
+- Text output gives the line number and first fix step for each finding, and the
+  HTML report says where each one was found.
+- The GitHub Action log lists each scan's findings with file, line and fix.
+- `docker-compose.yml` and `compose.yml` are checked like any other config. The
+  `compose.dev.*` and `compose.test.*` files keep the quieter treatment.
+- `self-audit` rates an action pinned to a tag medium, as `local` does. The
+  documented Action workflow no longer fails its own check.
+
 ### Fixed
 
+- An AWS secret key on the line after its access key ID is found when its name
+  does not mention AWS, as in a Terraform provider block.
+- `browser-scan` scans a page that never finishes loading or never stops making
+  requests, and marks the coverage incomplete; it used to time out without a
+  report. A dead port, an
+  untrusted certificate and a timeout each get their own message.
+- A key with a custom name in an indented `mcpServers` config is found; it was
+  found only when the JSON was on one line.
+- `keyleak audit` can pass on a clean repository, and a Firebase, Appwrite or
+  PocketBase app no longer fails only because KeyLeak has no database audit for
+  that provider.
+- `keyleak diff` without a fingerprint key matches findings by detector and file
+  and reports the extra ones. It used to report every finding as new.
+- Re-test commands for `self-audit` and `audit` run the same check again.
+- A missing path, an address without `https://` and an empty folder each say what
+  to do next. `doctor` warns when Chromium is not installed.
 - Local scans skip `.keyleak/`, and audits add a `.gitignore` to
   `.keyleak/audits/`, so a scan no longer reports findings in earlier audit
   output and `git add` does not pick it up.
+
+- Chrome extension: a leak stays listed when a single-page app changes route, a
+  reload scans the current script instead of a cached copy, and leaks from a full
+  scan count towards the verdict and every export. Each case could show SAFE TO
+  SHIP with a leak present.
+- Chrome extension: a page shown again with Back or Forward is rescanned, and a
+  script the extension cannot read makes the verdict REVIEW instead of SAFE TO SHIP.
+- Chrome extension: HTML comments are scanned, an open popup updates by itself,
+  findings come before coverage details, and RESTORE SUPPRESSED undoes SUPPRESS ID.
+  Before results arrive the popup says CHECKING.
 
 ## [0.9.0] — 2026-12-25
 

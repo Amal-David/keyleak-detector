@@ -18,6 +18,7 @@ const fullScanBtn = document.getElementById('fullScanBtn');
 const copyJsonBtn = document.getElementById('copyJsonBtn');
 const copyMarkdownBtn = document.getElementById('copyMarkdownBtn');
 const copySarifBtn = document.getElementById('copySarifBtn');
+const restoreBtn = document.getElementById('restoreBtn');
 const revealBtn = document.getElementById('revealBtn');
 const tabstripEl = document.getElementById('tabstrip');
 const findingsViewEl = document.getElementById('findingsView');
@@ -26,6 +27,7 @@ const referenceViewEl = document.getElementById('referenceView');
 const activeFilters = new Set(['critical', 'high', 'medium', 'low']);
 let activeTab = null;
 let latestData = null;
+let shownFindings = '';
 let revealRaw = false;
 let originPaused = false;
 let referenceMounted = false;
@@ -90,6 +92,7 @@ function render(data) {
     : 'Raw values are unavailable after the service worker restarted';
 
   if (findings.length === 0) {
+    shownFindings = '';
     filtersEl.style.display = 'none';
     content.innerHTML = `
       <div class="status">
@@ -100,7 +103,10 @@ function render(data) {
   }
 
   filtersEl.style.display = 'flex';
-  renderFindings(findings);
+  // Redrawing closes open LEARN and INSPECT results.
+  const signature = JSON.stringify(findings);
+  if (signature !== shownFindings) renderFindings(findings);
+  shownFindings = signature;
 }
 
 function updateVerdict(report, url) {
@@ -238,7 +244,7 @@ function renderFindings(findings) {
         <div class="finding-detail"><strong>source:</strong> ${sourceDisplay}</div>
         ${locationsHtml}
         <div class="finding-detail"><strong>pack:</strong> ${escapeHtml(f.category || 'unknown')}</div>
-        <div class="finding-detail"><strong>confidence:</strong> ${escapeHtml(String(f.confidence || 'n/a'))} | <strong>status:</strong> ${escapeHtml(f.validation_status || 'detected')}</div>
+        <div class="finding-detail"><strong>confidence:</strong> ${escapeHtml(String(f.confidence || 'n/a'))}${f.validation_status === 'validated' ? ' | pattern match, not tested live' : ''}</div>
         <div class="finding-detail">${escapeHtml(f.risk_reason || '')}</div>
         ${sampleHtml}
         ${rawSampleHtml}
@@ -465,6 +471,14 @@ fullScanBtn.addEventListener('click', async () => {
   });
 });
 
+restoreBtn.addEventListener('click', () => {
+  chrome.runtime.sendMessage({ action: 'restore_suppressed' }, (response) => {
+    showStatus(chrome.runtime.lastError || !response?.ok
+      ? 'Unable to restore suppressed findings.'
+      : 'Suppressed findings are restored. Reload the page to see them again.');
+  });
+});
+
 copyJsonBtn.addEventListener('click', () => copyReport('json'));
 copyMarkdownBtn.addEventListener('click', () => copyReport('markdown'));
 copySarifBtn.addEventListener('click', () => copyReport('sarif'));
@@ -494,6 +508,10 @@ revealBtn.addEventListener('click', () => {
   revealRaw = !revealRaw;
   revealBtn.textContent = revealRaw ? 'HIDE RAW' : 'REVEAL';
   if (latestData) renderFindings(latestData.findings || []);
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && activeTab && changes[`keyleak_tab_${activeTab.id}`]) loadFindings();
 });
 
 loadFindings();

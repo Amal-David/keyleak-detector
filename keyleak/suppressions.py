@@ -35,9 +35,8 @@ DISABLE_DEFAULTS_ENV = "KEYLEAK_NO_DEFAULT_SUPPRESSIONS"
 
 
 # Paths whose findings are hidden unless the user passes
-# ``--no-default-suppressions``. In a 313-repo dogfood these held 82% of the
-# critical matches: fixtures, examples and local compose files. Directories are
-# matched as whole path segments below the scan root, so where the project is
+# ``--no-default-suppressions``: fixtures, examples and test setups. Directories
+# are matched as whole path segments below the scan root, so where the project is
 # checked out never matters. File patterns are matched against the file name.
 DEFAULT_HIDDEN_DIRECTORIES = (
     "fixtures",
@@ -112,8 +111,6 @@ DEFAULT_HIDDEN_FILES = (
     "*_tests.py",
     "*.test.*",
     "*.spec.*",
-    "docker-compose.y*ml",
-    "compose.y*ml",
     "compose.test.*",
     "compose.dev.*",
     "readme.md",
@@ -131,6 +128,7 @@ PROVIDER_TOKEN_DETECTORS = frozenset(
         "replicate_api_key", "perplexity_api_key", "anyscale_api_key", "groq_api_key", "github_pat",
         "aws_access_key", "aws_secret_key", "firebase_server_key", "stripe_secret_key", "stripe_restricted_key",
         "slack_token", "slack_webhook", "gitlab_token", "npm_token", "sendgrid_api_key", "pypi_upload_token",
+        "supabase_secret_key",
     )
 )
 
@@ -193,7 +191,8 @@ def apply_suppressions(
         for finding in findings:
             if not _in_default_path(finding, root):
                 visible.append(finding)
-            elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS:
+            # Only a Supabase service_role key makes a JWT critical.
+            elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS and (finding.type, finding.severity) != ("jwt_token", "critical"):
                 hidden[finding.severity] += 1
             elif finding.severity in {"critical", "high"}:
                 visible.append(replace(finding, severity="medium", risk_reason=(

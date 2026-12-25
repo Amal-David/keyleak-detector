@@ -86,7 +86,7 @@ export function renderLearnPanel(finding, info) {
     <div class="learn-meta">
       pack: <strong>${escapeHtml(pack)}</strong>
       &nbsp;&middot;&nbsp; severity: <strong>${escapeHtml(severity)}</strong>
-      ${validationStatus ? `&nbsp;&middot;&nbsp; status: <strong>${escapeHtml(validationStatus)}</strong>` : ''}
+      ${validationStatus ? `&nbsp;&middot;&nbsp; rule status: <strong>${escapeHtml(validationStatus)}</strong>` : ''}
     </div>`;
 
   return `

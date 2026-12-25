@@ -85,14 +85,14 @@ class Detector:
 
 
 def find_detector(canonical_id: str):
-    """Look up a detector by ``canonical_id`` (e.g. ``leak.openai_api_key``)."""
+    """Look up a detector by ``canonical_id``, or by the short name reports print."""
 
     for detector in DETECTORS:
         if detector.canonical_id == canonical_id:
             return detector
         if canonical_id in detector.canonical_id_aliases:
             return detector
-    return None
+    return next((d for d in DETECTORS if canonical_id in (d.id, d.result_type)), None)
 
 
 def redact_secrets(text: str, detector_ids: Optional[Iterable[str]] = None) -> str:
@@ -298,7 +298,7 @@ DETECTORS = [
     ),
     Detector(
         "aws_secret_key",
-        r"\baws.{0,30}(?:secret|access).{0,20}[\"'\s:=]+(?![0-9a-f]{40}\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
+        r"(?:\baws.{0,30}(?:secret|access).{0,20}|\b(?:AKIA|ASIA)[0-9A-Z]{16}[\"']?\s*(?:,\s*)?[\"']?(?:aws_)?secret[\w-]{0,20})[\"'\s:=]+(?![0-9a-f]{40}\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
         "critical",
         "AWS secret access key-like value exposed.",
         "Rotate the AWS secret, review CloudTrail activity, and use IAM roles or a secret manager instead.",
@@ -435,10 +435,21 @@ DETECTORS = [
         r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
         "medium",
         "JWT found in browser-visible content.",
-        "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
+        "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims. Rotate a Supabase service_role key at once: it lasts for years and bypasses row-level security.",
         ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="A leaked JWT impersonates its subject until expiry. Even without the signing key, the base64 payload usually reveals role, tenant, and internal IDs that accelerate attacks against the rest of the system.",
         case_sensitive=True,
+    ),
+    Detector(
+        "supabase_secret_key",
+        r"\bsb_secret_[A-Za-z0-9_-]{20,}\b",
+        "critical",
+        "Supabase secret key exposed. It bypasses row-level security and can read and change every table.",
+        "Delete the key in the Supabase dashboard, create a new one, and use it only in server code. Client code needs the publishable key.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        references=("https://supabase.com/docs/guides/api/api-keys",),
+        case_sensitive=True,
+        min_entropy=3.8,
     ),
     Detector(
         "bearer_token",
@@ -463,7 +474,7 @@ DETECTORS = [
     ),
     Detector(
         "mcp_config_secret",
-        r"(?:mcp|modelcontextprotocol|tool|server).{0,80}(?:api[_-]?key|token|secret|password)[\"'\s:=]+[\"']?([A-Za-z0-9_\-./+=]{20,})",
+        r"(?:(?:mcp|modelcontextprotocol|tool|server).{0,80}(?:api[_-]?key|token|secret|password)[\"'\s:=]+[\"']?|\"mcpServers\"[\s\S]{0,4000}?(?:api[_-]?key|token|secret|password)\"\s*:\s*\")([A-Za-z0-9_\-./+=]{20,})",
         "high",
         "MCP or agent tool credential exposed.",
         "Move agent/tool credentials to local secret storage and review connected tool permissions.",

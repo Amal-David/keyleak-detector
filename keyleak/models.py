@@ -58,6 +58,10 @@ def build_coverage(
     }
 
 
+# "not_supported" means KeyLeak has no such audit, which no scan can fix.
+_SETTLED_DATABASE_AUDITS = {"complete", "not_supported"}
+
+
 def coverage_is_incomplete(value: Any) -> bool:
     """Fail closed for malformed coverage summaries and incomplete scans."""
     if not isinstance(value, dict):
@@ -316,7 +320,7 @@ class ScanReport:
         if "database_audits" in self.extra:
             audits = self.extra["database_audits"]
             if not isinstance(audits, list) or any(
-                not isinstance(audit, dict) or audit.get("status") != "complete"
+                not isinstance(audit, dict) or audit.get("status") not in _SETTLED_DATABASE_AUDITS
                 for audit in audits
             ):
                 return "incomplete"
@@ -387,7 +391,7 @@ class ScanReport:
             }
         database_audits = self.extra.get("database_audits", [])
         if not isinstance(database_audits, list) or any(
-            not isinstance(audit, dict) or audit.get("status") != "complete" for audit in database_audits
+            not isinstance(audit, dict) or audit.get("status") not in _SETTLED_DATABASE_AUDITS for audit in database_audits
         ):
             return {
                 "status": VERDICT_REVIEW,
@@ -416,6 +420,13 @@ class ScanReport:
                 "status": VERDICT_REVIEW,
                 "label": "REVIEW",
                 "reason": "Recorded scan scope is incomplete or malformed; review coverage before relying on this assessment.",
+            }
+        coverage = self.extra.get("coverage")
+        if isinstance(coverage, dict) and coverage.get("attempted") == 0:
+            return {
+                "status": VERDICT_REVIEW,
+                "label": "NOTHING SCANNED",
+                "reason": "No files here match this scan. Check the path and the --include categories.",
             }
         return {
             "status": VERDICT_SAFE,

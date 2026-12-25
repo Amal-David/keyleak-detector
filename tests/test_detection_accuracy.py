@@ -190,7 +190,7 @@ class FalseAlarmTests(unittest.TestCase):
 
 class HiddenFindingTests(unittest.TestCase):
     def test_provider_token_in_a_test_or_docs_path_needs_review(self):
-        for relative in ("docs/setup.md", "tests/test_api.py", "examples/app.js", "compose.yml", "README.md"):
+        for relative in ("docs/setup.md", "tests/test_api.py", "examples/app.js", "compose.dev.yml", "README.md"):
             with self.subTest(path=relative), tempfile.TemporaryDirectory() as root:
                 _write(root, relative, f'SERVICE_VALUE: "{_github_token()}"\n')
                 code, report = _scan(root)

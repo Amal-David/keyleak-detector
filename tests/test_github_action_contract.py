@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -185,6 +186,9 @@ class GitHubActionContractTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(outputs["verdict"], "REVIEW")
         self.assertEqual(outputs["findings_count"], "6")
+        # The log names every finding, with workflow commands switched off around it.
+        blocks = re.findall(r"^::stop-commands::(\w{32})\n(.*?)\n::\1::$", result.stderr, re.S | re.M)
+        self.assertEqual([text.count("offline_finding at fixture.js:") for _, text in blocks], [1, 2, 3])
         self.assertEqual(Path(outputs["report_path"]).name, "keyleak-browser-report.json")
 
     def test_clean_local_scan_produces_a_report_in_the_upload_list(self):
