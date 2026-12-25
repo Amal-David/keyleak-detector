@@ -829,8 +829,12 @@ def _effective_includes(includes: Sequence[str], packs: Tuple[str, ...]) -> Tupl
     return tuple(sorted(requested))
 
 
-# A bare colon also joins two halves of one login, as in "USER:TOKEN" or https://USER:TOKEN@host.
-_ASSIGNED_NAME = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]{0,39})[\"'`]?\s{0,4}(?:=|:(?=[\s\"'`]))\s{0,4}[\"'`]?$")
+# "PASSWORD: TOKEN" and https://USER:TOKEN@host pair two halves of a login, so a
+# quoted name must close its quote and a bare colon needs a space or quote after it.
+_ASSIGNED_NAME = re.compile(
+    r"(?:(?P<quote>[\"'`])(?P<quoted>[A-Za-z_][\w.-]{0,39})(?P=quote)|(?<![\w.\"'`-])(?P<bare>[A-Za-z_][\w.-]{0,39}))"
+    r"\s{0,4}(?:=|:(?=[\s\"'`]))\s{0,4}[\"'`]?$"
+)
 
 
 def _assigned_name(content: str, start: int) -> str:
@@ -840,9 +844,8 @@ def _assigned_name(content: str, start: int) -> str:
     credential that no selected detector recognises.
     """
     match = _ASSIGNED_NAME.search(content[max(0, start - 60):start])
-    if not match or redact_secrets(match.group(1)) != match.group(1):
-        return ""
-    return match.group(1)
+    name = match and (match["quoted"] or match["bare"])
+    return name if name and redact_secrets(name) == name else ""
 
 
 # L.3 — placeholder passwords that show up in `postgres://postgres:postgres@...`
