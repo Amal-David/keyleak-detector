@@ -154,8 +154,8 @@ class ConfigFileTests(unittest.TestCase):
     def test_aws_secret_below_its_access_key(self):
         with tempfile.TemporaryDirectory() as root:
             _write(root, "main.tf", f'provider "aws" {{\n  access_key = "{KEYS["aws_access_key"]}"\n  secret_key = "{_chars(40)}"\n}}\n')
-            types = {f["type"] for f in json.loads(_run("local", root, "--json")[1])["findings"]}
-        self.assertLessEqual({"aws_access_key", "aws_secret_key"}, types)
+            lines = {f["type"]: f["evidence"]["line"] for f in json.loads(_run("local", root, "--json")[1])["findings"]}
+        self.assertEqual((lines.get("aws_access_key"), lines.get("aws_secret_key")), (2, 3))
 
     def test_compose_files_are_checked_like_any_config(self):
         with tempfile.TemporaryDirectory() as root:

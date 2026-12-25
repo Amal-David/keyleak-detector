@@ -481,8 +481,8 @@ def scan_text(
                 continue
             if detector.id == "firebase_client_config" and not _in_firebase_config(content, match.start(), match.end()):
                 continue
-            line += content.count("\n", line_offset, match.start())
-            line_offset = match.start()
+            line += content.count("\n", line_offset, token_start)
+            line_offset = token_start
             # Q.6 + Q.9 — AIza referrer-restricted keys: Google's Firebase /
             # Maps / Analytics keys are designed to live in client code.
             # Downgrade severity if ANY client-side marker (firebaseConfig,

@@ -230,7 +230,8 @@ class AuditRunTests(unittest.TestCase):
 
         self_audit.assert_called_once_with(target.resolve(), allow_external_commands=False)
         self_audit_phase = next(phase for phase in report.extra["audit_coverage"]["phases"] if phase["id"] == "self_audit")
-        self.assertEqual(self_audit_phase["status"], "partial")
+        self.assertEqual(self_audit_phase["status"], "completed")
+        self.assertIn("poetry_lock_drift_external_command", json.dumps(self_audit_phase))
 
     def test_auth_state_file_must_not_be_group_or_world_readable(self):
         with tempfile.TemporaryDirectory() as tmp:

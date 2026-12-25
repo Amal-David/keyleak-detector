@@ -54,6 +54,14 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   `.keyleak/audits/`, so a scan no longer reports findings in earlier audit
   output and `git add` does not pick it up.
 
+- Chrome extension: a leak stays listed when a single-page app changes route, a
+  reload scans the current script instead of a cached copy, and leaks from a full
+  scan count towards the verdict and every export. Each case could show SAFE TO
+  SHIP with a leak present.
+- Chrome extension: HTML comments are scanned, an open popup updates by itself,
+  findings come before coverage details, and RESTORE SUPPRESSED undoes SUPPRESS ID.
+  Before results arrive the popup says CHECKING.
+
 ## [0.9.0] — 2026-12-25
 
 An accuracy and agent-use release: scans check every text file for keys, report

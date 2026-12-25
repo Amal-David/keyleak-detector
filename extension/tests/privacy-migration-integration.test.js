@@ -47,6 +47,7 @@ test('service worker waits for startup privacy migration before persisting tab d
       sendMessage: async () => {},
     },
     webRequest: {
+      onBeforeRequest: register('before-request'),
       onBeforeSendHeaders: register('before-headers'),
       onHeadersReceived: register('headers-received'),
     },

@@ -63,6 +63,7 @@ const tabCache = new Map();
 const activityEpochs = new ActivityEpochs();
 const tabObservedOrigins = new Map();
 const topLevelUrls = new Map();
+const requestedDocuments = new Set();
 let pausedOriginsCache = null;
 let pausedOriginsLoading = null;
 let pausedOriginsRevision = 0;
@@ -334,6 +335,13 @@ async function suppressFinding(tabId, findingId) {
   return { ok: true, data };
 }
 
+async function restoreSuppressed() {
+  const settings = await readSettings();
+  settings.suppressed_ids = [];
+  await writeSettings(settings);
+  return { ok: true };
+}
+
 function isTextContent(contentType) {
   if (!contentType) return true;
   return /^\s*text\/|[/+.-](?:x-)?(?:nd)?(?:json|xml|javascript|ecmascript)\b|x-www-form-urlencoded/i.test(contentType) || contentType.includes('source-map');
@@ -367,7 +375,8 @@ async function fetchAndAnalyzeRemote(tabId, { url, source, pageUrl, captureType 
   // than let a guard-approved public host 302 the fetch into an internal target
   // (gate MF-2). Legit sub-resources are served directly, not via redirects.
   const response = await fetch(resolvedUrl, {
-    cache: 'force-cache',
+    // Revalidate: a reload must scan the file the page now runs.
+    cache: 'no-cache',
     credentials: 'omit',
     redirect: 'manual',
   });
@@ -473,6 +482,7 @@ async function runFullScan(tabId, targetUrl) {
     if (!await persistTabData(tabId, data, expectedEpoch)) {
       return { ok: false, skipped: true, reason: 'origin_paused' };
     }
+    await addFindings(tabId, data.full_scan_report.findings || [], targetUrl, expectedEpoch);
     return { ok: true, report: data.full_scan_report };
   } catch (error) {
     if (activityEpochs.current(tabId) !== expectedEpoch) {
@@ -718,6 +728,8 @@ async function handleMessage(message, sender) {
     }
   }
 
+  if (message.action === 'restore_suppressed') return restoreSuppressed();
+
   if (message.action === 'run_full_scan') {
     if (!Number.isInteger(targetTabId)) return { ok: false, error: 'No tab selected.' };
     return runFullScan(targetTabId, message.url || message.data?.url);
@@ -799,9 +811,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+chrome.webRequest.onBeforeRequest.addListener(
+  (details) => {
+    if (details.documentLifecycle !== 'prerender') requestedDocuments.add(details.tabId);
+  },
+  { urls: ['<all_urls>'], types: ['main_frame'] },
+);
+
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  const previousUrl = topLevelUrls.get(tabId);
   if (changeInfo.url) topLevelUrls.set(tabId, changeInfo.url);
   if (changeInfo.status === 'loading') {
+    // history.pushState also reports 'loading', but the page and its leaks are still there.
+    const requested = requestedDocuments.delete(tabId);
+    const origin = normalizeOrigin(changeInfo.url || previousUrl);
+    if (!requested && origin && (!previousUrl || origin === normalizeOrigin(previousUrl))) return;
     activityEpochs.advance(tabId);
     tabObservedOrigins.delete(tabId);
     clearTab(tabId).catch(() => {});
@@ -814,6 +838,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   convexTabStates.delete(tabId);
   tabObservedOrigins.delete(tabId);
   topLevelUrls.delete(tabId);
+  requestedDocuments.delete(tabId);
   activityEpochs.clear(tabId);
   storageRemove(storageKey(tabId)).catch(() => {});
 });

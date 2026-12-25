@@ -129,7 +129,7 @@ class BrowserTransportTests(unittest.TestCase):
                 with patch("keyleak.browser_transport._LOG.debug") as log:
                     self.intercept(_paused("https://owned.example.test/start"))
                 self.assertNotIn("private-token", str(log.call_args_list))
-                self.assertEqual(self.state, {"blocked": blocked, "failed": failed})
+                self.assertEqual((self.state["blocked"], self.state["failed"]), (blocked, failed))
                 self.assertEqual(self.session.send.call_args.args[0], "Fetch.failRequest")
 
     def test_closed_request_abort_does_not_raise_or_log_sensitive_diagnostics(self):
@@ -137,7 +137,7 @@ class BrowserTransportTests(unittest.TestCase):
         self.session.send.side_effect = RuntimeError("private-route-token")
         with patch("keyleak.browser_transport._LOG.debug") as log:
             self.intercept(_paused("https://owned.example.test/start"))
-        self.assertEqual(self.state, {"blocked": 0, "failed": 1})
+        self.assertEqual(self.state, {"blocked": 0, "failed": 1, "first_failure": "it did not answer in time"})
         self.assertEqual(log.call_count, 2)
         self.assertNotIn("private-token", str(log.call_args_list))
         self.assertNotIn("private-route-token", str(log.call_args_list))
@@ -157,7 +157,7 @@ class BrowserTransportTests(unittest.TestCase):
         with patch("keyleak.browser_transport.time.monotonic", return_value=31):
             self.intercept(_paused("https://owned.example.test/next", previous="start"))
         self.fetch.assert_not_called()
-        self.assertEqual(self.state, {"blocked": 0, "failed": 1})
+        self.assertEqual((self.state["blocked"], self.state["failed"]), (0, 1))
 
     def test_redirect_and_final_cookies_are_stored_separately_and_scoped(self):
         redirect = _response(302, {"location": "/final"})
@@ -282,7 +282,7 @@ class BrowserTransportTests(unittest.TestCase):
                     self.assertEqual(page.evaluate("window.origin"), foreign)
                     self.assertIsNone(page.evaluate("window.storageRead"))
                     self.assertNotIn("untrusted", {cookie["name"] for cookie in context.cookies()})
-                    self.assertEqual(state, {"blocked": 0, "failed": 0})
+                    self.assertEqual((state["blocked"], state["failed"]), (0, 0))
                     limited_context = browser.new_context(service_workers="block")
                     limited_page = limited_context.new_page()
                     limited_state = install_guarded_routes(
@@ -295,7 +295,7 @@ class BrowserTransportTests(unittest.TestCase):
                     with self.assertRaises(Error):
                         limited_page.goto(target + "/slow", timeout=5000)
                     self.assertLess(time.monotonic() - started, 2)
-                    self.assertEqual(limited_state, {"blocked": 0, "failed": 1})
+                    self.assertEqual((limited_state["blocked"], limited_state["failed"]), (0, 1))
                 finally:
                     browser.close()
         finally:

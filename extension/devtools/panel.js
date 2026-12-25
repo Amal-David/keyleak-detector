@@ -20,6 +20,7 @@ const activeFilters = new Set(['critical', 'high', 'medium', 'low']);
 const MAX_DEVTOOLS_BODY = 2 * 1024 * 1024;
 let pollInterval = null;
 let latestData = null;
+let shownFindings = '';
 let referenceMounted = false;
 
 const sharedStyle = document.createElement('style');
@@ -116,7 +117,11 @@ function loadFindings() {
     const report = data.report || { findings: data.findings || [] };
     updateStats(report);
     updateVerdict(report);
-    renderFindings(report.findings || data.findings || []);
+    const findings = report.findings || data.findings || [];
+    // This runs every two seconds; redrawing closes an open LEARN row.
+    const signature = JSON.stringify(findings);
+    if (signature !== shownFindings) renderFindings(findings);
+    shownFindings = signature;
   });
 }
 

@@ -184,6 +184,14 @@ function scanPageContent() {
     }
   });
 
+  const comments = [];
+  const walker = document.createTreeWalker(document, NodeFilter.SHOW_COMMENT);
+  while (walker.nextNode()) comments.push(walker.currentNode.data);
+  const commentText = comments.join('\n');
+  if (commentText.trim().length > 20) {
+    sendForAnalysis({ content: commentText, source: 'HTML comments', captureType: 'html-comment' });
+  }
+
   scanBrowserStorage();
 }
 
