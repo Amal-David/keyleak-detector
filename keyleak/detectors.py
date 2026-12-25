@@ -95,6 +95,23 @@ def find_detector(canonical_id: str):
     return None
 
 
+def redact_secrets(text: str, detector_ids: Optional[Iterable[str]] = None) -> str:
+    """Replace every credential the leak pack, or the named detectors, recognise in ``text``."""
+    # Match the original text throughout: one replacement can hide another's marker.
+    spans = sorted(
+        match.span()
+        for detector in DETECTORS
+        if (detector.pack == "leak" if detector_ids is None else detector.canonical_id in detector_ids)
+        for match in detector.compile().finditer(text)
+    )
+    output, end = [], 0
+    for start, stop in spans:
+        if start >= end:
+            output += [text[end:start], "[redacted]"]
+        end = max(end, stop)
+    return "".join(output) + text[end:]
+
+
 DETECTOR_PACKS = {
     "leak": "Secrets, exposed config, source maps, and browser-visible leak signals.",
     "appsec": "SQL injection, XSS, and auth-bypass leads.",

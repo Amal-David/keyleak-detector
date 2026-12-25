@@ -174,9 +174,12 @@ class Evidence:
     @classmethod
     def from_dict(cls, payload: Dict[str, Any]) -> "Evidence":
         """Restore legacy evidence or binary spans without requiring optional extraction fields."""
+        from .detectors import redact_secrets  # detectors imports this module
+
         return cls(
             source=str(payload.get("source") or ""),
-            snippet=str(payload.get("snippet") or ""),
+            # Reports from 0.9.0 and earlier can quote a neighbouring key in full.
+            snippet=redact_secrets(str(payload.get("snippet") or "")),
             line=payload.get("line"),
             request_url=str(payload.get("request_url") or ""),
             response_status=payload.get("response_status"),
@@ -512,7 +515,8 @@ def finding_from_legacy(raw: Dict[str, Any], detector_prefix: str = "runtime") -
             category = "leak"
     raw_value = raw.get("value") if raw.get("value") is not None else raw.get("match", "")
     redacted_value = redact_value(raw_value)
-    snippet = raw.get("context_lines") or raw.get("context") or raw.get("details") or ""
+    # Page lines can hold credentials no detector recognised, so they stay out.
+    snippet = redacted_value if raw.get("context_lines") else raw.get("context") or raw.get("details") or ""
     detector_id = str(raw.get("detector_id") or f"{detector_prefix}:{finding_type}")
     request_url = redact_url(raw.get("url", ""))
     confidence = (

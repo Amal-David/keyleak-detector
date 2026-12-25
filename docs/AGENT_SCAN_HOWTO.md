@@ -262,7 +262,7 @@ For a CI gate use `--fail-on high`; to *see everything* during analysis use
 ## Step 8 — Triage: known false-positive / over-escalation patterns
 
 A `BLOCK_SHIP` verdict is a prompt to investigate, not a confirmed breach. Always read
-the **evidence snippet and the live context** before reporting a finding as real.
+the **reported file and line, and the live context,** before reporting a finding as real.
 
 - **Google `AIza…` keys in a `firebaseConfig`.** The `AIza…` prefix is shared by
   Firebase **Web** API keys and Gemini/Google API keys, so the same token can fire as

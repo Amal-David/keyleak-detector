@@ -896,6 +896,10 @@ def _find_phase(plan: Dict[str, Any], phase_id: str) -> Optional[Dict[str, Any]]
 
 def _write_artifacts(artifact_dir: Path, report: ScanReport) -> None:
     artifact_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if artifact_dir.parent.name == "audits" and artifact_dir.parent.parent.name == ".keyleak":
+        ignore = artifact_dir.parent / ".gitignore"
+        if ignore.is_symlink() or not ignore.exists():
+            _write_private_text(ignore, "*\n")
     payload = _scrub_payload(report.to_dict())
     _write_json(artifact_dir / "audit-plan.json", payload.get("audit_plan") or {})
     _write_json(artifact_dir / "report.json", payload)

@@ -24,6 +24,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Optional
 
+from .lifecycle_audit import sanitize_spec
 from .models import Evidence, Finding, ScanReport
 from .reporting import build_report
 
@@ -208,7 +209,7 @@ def _audit_extension_package_json(repo_root: Path) -> List[Finding]:
                 finding_type="npm_optional_dep_git_ref",
                 severity="high",
                 source="extension/package.json",
-                snippet=f'"{name}": "{version}"',
+                snippet=f'"{name}": "{sanitize_spec(version)}"',
                 risk_reason=(
                     "optionalDependencies points to a git ref. This is the Mini Shai-Hulud "
                     "vector that hit @tanstack on 2026-05-11."
@@ -227,7 +228,7 @@ def _audit_extension_package_json(repo_root: Path) -> List[Finding]:
                 finding_type="npm_lifecycle_script",
                 severity="high",
                 source="extension/package.json",
-                snippet=f'"{hook}": {json.dumps(scripts[hook])}',
+                snippet=f'scripts.{hook}',
                 risk_reason=(
                     f"`scripts.{hook}` runs arbitrary code at install time. This is the "
                     "exfil-on-install vector the worm family uses."

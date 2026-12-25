@@ -63,13 +63,14 @@ _DANGER_PATTERNS: Tuple[Tuple[Optional[re.Pattern], str, str], ...] = (
 )
 
 # Credentials embedded in a dependency URL (e.g. https://user:token@host/...).
-# Dependency specs are emitted into findings, so mask userinfo before they land
+# Dependency specs are emitted into findings, so mask userinfo and query before they land
 # in a report artifact (a git/https spec can carry a secret).
 _URL_AUTH_RE = re.compile(r"(?i)\b(https?|git|ssh)://([^/@\s]+)@")
+_URL_QUERY_RE = re.compile(r"\?[^#\s]+")
 
 
-def _sanitize_spec(spec: str) -> str:
-    return _URL_AUTH_RE.sub(r"\1://***@", spec.strip())
+def sanitize_spec(spec: str) -> str:
+    return _URL_QUERY_RE.sub("?***", _URL_AUTH_RE.sub(r"\1://***@", spec.strip()))
 
 
 # A dependency value that is NOT a registry version: a git ref, github shorthand,
@@ -147,7 +148,8 @@ def _scan_scripts(manifest: Path, data: Dict, *, is_root: bool) -> List[Finding]
                         source=str(manifest),
                         evidence=Evidence(
                             source=str(manifest),
-                            snippet=f'"{hook}": {cmd[:200]}',
+                            # The script itself can hold a password that no detector recognises.
+                            snippet=f'scripts.{hook}',
                             redacted_value=f"{pkg}:{hook}",
                         ),
                         risk_reason=(
@@ -184,7 +186,7 @@ def _scan_git_ref_deps(manifest: Path, data: Dict) -> List[Finding]:
                 continue
             # optionalDependencies git-ref is the specific Shai-Hulud IOC.
             severity = "high" if dep_field == "optionalDependencies" else "medium"
-            safe_spec = _sanitize_spec(spec)  # mask any embedded credentials
+            safe_spec = sanitize_spec(spec)  # mask any embedded credentials
             findings.append(
                 Finding(
                     type="npm_git_ref_dependency",
