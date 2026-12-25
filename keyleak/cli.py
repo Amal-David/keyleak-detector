@@ -12,6 +12,7 @@ import requests
 
 from pathlib import Path
 
+from . import __version__
 from .detectors import DETECTOR_PACKS, normalize_packs
 from .local_scanner import DEFAULT_INCLUDES, scan_path
 from .models import ScanReport, coverage_is_incomplete
@@ -152,6 +153,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1
+        if not Path(args.path).expanduser().exists():
+            print(f"Path not found: {args.path}. To scan a running app, use `keyleak browser-scan <url>`.", file=sys.stderr)
+            return 1
         report = scan_path(
             args.path, includes=_split_includes(args.include), profile=args.launch_profile,
             packs=packs, scan_node_modules=args.scan_node_modules, scan_dist=args.scan_dist,
@@ -254,6 +258,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         except (OSError, ValueError, TypeError, AttributeError, KeyError, OverflowError):
             print("Could not load reports: unreadable, malformed, or unsupported JSON/SARIF report.", file=sys.stderr)
             return 1
+        if not all(finding.fingerprint for finding in (*baseline.findings, *current.findings)):
+            print("Some findings have no fingerprint, so they are matched by detector and file. "
+                  "Set KEYLEAK_FINDING_FINGERPRINT_KEY for both scans to match exact keys.", file=sys.stderr)
         report = diff_reports(baseline, current)
         return _emit_report(report, args)
 
@@ -325,6 +332,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         return demo_main(args)
 
     if args.command == "browser-scan":
+        if "://" not in args.url:
+            print(f"Add http:// or https:// to the address, for example https://{args.url}", file=sys.stderr)
+            return 1
         try:
             from .browser_scanner import run_browser_scan
         except ImportError as exc:
@@ -341,6 +351,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                 baas_tables=extra_tables,
                 proxy=proxy,
             )
+        except KeyboardInterrupt:
+            print("browser-scan stopped before it finished; no report was written.", file=sys.stderr)
+            return 130
         except Exception as exc:
             print(f"browser-scan failed: {exc}", file=sys.stderr)
             return 1
@@ -427,10 +440,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help=(
             "Disable the built-in fixture-path suppressions "
-            "(.env.example, /fixtures/, /tests/, docker-compose.yml, etc.). "
+            "(.env.example, /fixtures/, /tests/, docs/, etc.). "
             "Default is to suppress; use this flag to see EVERY finding."
         ),
     )
+    parser.add_argument("--version", action="version", version=f"keyleak {__version__}")
     subparsers = parser.add_subparsers(dest="command")
 
     php_check = subparsers.add_parser("php-check", help="Assess PHP banners over a direct connection (no proxy); never an exploit test.")
@@ -480,7 +494,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_format_flags(scan)
 
     local = subparsers.add_parser("local", help="Scan local files for secrets, MCP configs, source maps, and CI leaks.")
-    local.add_argument("path")
+    local.add_argument("path", nargs="?", default=".", help="File or folder to scan. Defaults to the current folder.")
     local.add_argument("--include", default=",".join(DEFAULT_INCLUDES), help="Comma-separated file categories; serialization opts into Python credential-holder and serializer review.")
     local.add_argument("--scan-node-modules", action="store_true", help="Boundedly scan JavaScript/TypeScript sources inside node_modules for worm behavior and known fingerprints.")
     local.add_argument("--scan-dist", action="store_true", help="Include the root dist/ build output in the bounded local scan.")
@@ -769,6 +783,9 @@ def _emit_report(report, args: argparse.Namespace) -> int:
                 policy[name] = True
         report.retest_command = shlex.join(command)
         report.extra["scan_manifest"]["cli_policy"] = policy
+
+    elif getattr(args, "command", "") == "audit":
+        report.retest_command += f" --fail-on {args.fail_on}"
 
     if getattr(args, "json", False):
         print(format_json(report))

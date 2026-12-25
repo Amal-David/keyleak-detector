@@ -1,0 +1,241 @@
+"""Problems first-time users hit in 0.9.0, checked through the same commands they typed."""
+
+import base64
+import contextlib
+import http.server
+import importlib.util
+import io
+import json
+import os
+import socket
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from keyleak.audit import AuditOptions, run_audit
+from keyleak.cli import main
+from keyleak.diff import diff_reports
+from keyleak.models import Evidence, Finding, ScanReport, build_coverage
+from tests.test_detection_accuracy import KEYS, _chars, _write
+
+
+def _run(*args):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main(list(args))
+        except SystemExit as exc:
+            code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+def _supabase_jwt(role):
+    encode = lambda part: base64.urlsafe_b64encode(json.dumps(part).encode()).decode().rstrip("=")
+    return ".".join((encode({"alg": "HS256", "typ": "JWT"}), encode({"iss": "supabase", "role": role}), _chars(43)))
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_version(self):
+        from keyleak import __version__
+        self.assertEqual(_run("--version"), (0, f"keyleak {__version__}\n", ""))
+
+    def test_local_defaults_to_the_current_folder(self):
+        previous = os.getcwd()
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "a.py", f'K = "{KEYS["github_pat"]}"\n')
+            os.chdir(root)
+            try:
+                self.assertEqual(_run("local")[0], 2)
+            finally:
+                os.chdir(previous)
+
+    def test_a_wrong_target_says_what_to_type(self):
+        code, out, err = _run("local", "localhost:3000")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("browser-scan", err)
+        code, out, err = _run("browser-scan", "localhost:3000")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("https://localhost:3000", err)
+
+    def test_an_empty_folder_does_not_look_like_a_pass(self):
+        with tempfile.TemporaryDirectory() as root:
+            code, out, _err = _run("local", root)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("NOTHING SCANNED"), out)
+
+    def test_text_output_gives_the_line_and_a_fix(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "a.py", f'\n\nK = "{KEYS["github_pat"]}"\n')
+            _code, out, err = _run("local", root)
+        self.assertRegex(out, r"github_pat at \S+a\.py:3: \[redacted:\w+\]\n  Fix: \S+")
+        self.assertEqual(err, "")
+
+    def test_html_report_says_where_the_key_is(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "a.py", f'\nK = "{KEYS["github_pat"]}"\n')
+            _code, out, _err = _run("local", root, "--html")
+        self.assertIn("a.py:2", out)
+
+    def test_explain_accepts_the_name_a_report_prints(self):
+        self.assertEqual(_run("explain", "github_pat")[1].splitlines()[2:], _run("explain", "leak.github_pat")[1].splitlines()[2:])
+
+
+class RetestCommandTests(unittest.TestCase):
+    def test_self_audit(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "a.py", "print(1)\n")
+            report = json.loads(_run("self-audit", root, "--json")[1])
+        self.assertTrue(report["retest_command"].startswith("keyleak self-audit "))
+
+    def test_audit_keeps_its_options(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
+            _write(root, "a.py", "print(1)\n")
+            report = json.loads(_run("--offline", "audit", root, "--intent", "ship", "--fail-on", "low", "--out-dir", out, "--json")[1])
+        command = report["retest_command"]
+        for expected in ("keyleak --offline audit", "--fail-on low", f"--out-dir {Path(out).resolve()}"):
+            self.assertIn(expected, command)
+
+
+class CoverageTests(unittest.TestCase):
+    def test_audit_of_a_clean_repo_can_pass(self):
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
+            _write(root, "a.py", "print(1)\n")
+            _write(root, ".github/workflows/ci.yml", "on: push\njobs: {}\n")
+            report = run_audit(AuditOptions(target=root, intent="ship", out_dir=out))
+        phase = next(p for p in report.extra["audit_coverage"]["phases"] if p["id"] == "self_audit")
+        self.assertEqual((phase["status"], phase["skipped_checks"]), ("completed", ["poetry_lock_drift_external_command"]))
+        self.assertEqual(report.coverage_status, "complete")
+
+    def test_an_audit_that_does_not_exist_is_not_a_gap(self):
+        def status(audit):
+            coverage = build_coverage("files", attempted=1, completed=1, failed=0, reasons=[])
+            return ScanReport("t", "local", [], extra={"coverage": coverage, "database_audits": [{"status": audit}]}).coverage_status
+        self.assertEqual(status("not_supported"), "complete")
+        self.assertEqual(status("metadata_required"), "incomplete")
+
+
+class DiffTests(unittest.TestCase):
+    def test_without_fingerprints_only_added_findings_are_new(self):
+        def report(run, count):
+            return ScanReport("t", "local", [
+                Finding(type="github_pat", severity="critical", confidence=0.9, detector_id="leak.github_pat", source="a.py",
+                        id=f"{run}-{index}", evidence=Evidence(source="a.py"), risk_reason="", remediation="")
+                for index in range(count)
+            ])
+        self.assertEqual(diff_reports(report("old", 2), report("new", 2)).findings, [])
+        self.assertEqual(len(diff_reports(report("old", 2), report("new", 3)).findings), 1)
+
+
+class SupabaseAdminKeyTests(unittest.TestCase):
+    def _severities(self, text):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "app/page.tsx", text)
+            code, out, _err = _run("local", root, "--json")
+        return code, [(f["type"], f["severity"]) for f in json.loads(out)["findings"]]
+
+    def test_admin_keys_block_and_the_anon_key_does_not(self):
+        self.assertEqual(self._severities(f'createClient(u, "{_supabase_jwt("service_role")}")'), (2, [("jwt_token", "critical")]))
+        self.assertEqual(self._severities(f'createClient(u, "sb_secret_{_chars(22)}_{_chars(8)}")'), (2, [("supabase_secret_key", "critical")]))
+        self.assertEqual(self._severities(f'createClient(u, "{_supabase_jwt("anon")}")'), (0, [("jwt_token", "low")]))
+        self.assertEqual(self._severities('const k = "sb_secret_your_secret_key_here"'), (0, []))
+
+    def test_a_page_scan_rates_it_the_same(self):
+        from keyleak.browser_scanner import evaluate_findings_payload
+        report = evaluate_findings_payload(
+            [{"type": "jwt_token", "detector_id": "leak.jwt_token", "severity": "medium", "source": "document", "value": _supabase_jwt("service_role")}],
+            "https://app.example.test/",
+        )
+        self.assertEqual([f.severity for f in report.findings], ["critical"])
+
+
+class ConfigFileTests(unittest.TestCase):
+    def test_aws_secret_below_its_access_key(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "main.tf", f'provider "aws" {{\n  access_key = "{KEYS["aws_access_key"]}"\n  secret_key = "{_chars(40)}"\n}}\n')
+            types = {f["type"] for f in json.loads(_run("local", root, "--json")[1])["findings"]}
+        self.assertLessEqual({"aws_access_key", "aws_secret_key"}, types)
+
+    def test_compose_files_are_checked_like_any_config(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "docker-compose.yml", f'services:\n  api:\n    environment:\n      TOKEN: {KEYS["github_pat"]}\n')
+            self.assertEqual(_run("local", root)[0], 2)
+
+
+class _Site(http.server.BaseHTTPRequestHandler):
+    MAP_KEY = "gh" + "p_" + _chars(36)
+    INLINE_KEY = "gh" + "p_" + _chars(36)
+
+    def do_GET(self):
+        pages = {
+            "/map": ("text/html", "<script src=/app.js></script>"),
+            "/app.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=app.js.map"),
+            "/app.js.map": ("application/json", json.dumps({
+                "version": 3, "sources": ["src/api.ts"], "mappings": "",
+                "sourcesContent": [f'const token = "{self.MAP_KEY}"'],
+            })),
+            "/nomap": ("text/html", "<script src=/gone.js></script>"),
+            "/gone.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=gone.js.map"),
+            "/poll": ("text/html", f'<script>var t="{self.INLINE_KEY}";setInterval(()=>fetch("/ping"),100)</script>'),
+            "/ping": ("text/plain", "ok"),
+        }
+        kind, body = pages.get(self.path, ("text/plain", ""))
+        self.send_response(200 if self.path in pages else 404)
+        self.send_header("Content-Type", kind)
+        self.end_headers()
+        self.wfile.write(body.encode())
+
+    def log_message(self, *_args):
+        pass
+
+
+def _chromium_installed():
+    if importlib.util.find_spec("playwright") is None:
+        return False
+    from keyleak.doctor import check_playwright
+    return check_playwright().status == "ok"
+
+
+@unittest.skipUnless(_chromium_installed(), "Playwright Chromium is not installed.")
+class LivePageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Site)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.server.server_close)
+        cls.addClassCleanup(cls.server.shutdown)
+        cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
+        environment = mock.patch.dict("os.environ", {"KEYLEAK_ALLOW_PRIVATE_TARGETS": "1"})
+        environment.start()
+        cls.addClassCleanup(environment.stop)
+
+    def _scan(self, path, budget="30"):
+        code, out, err = _run("browser-scan", self.base + path, "--scan-budget", budget, "--json")
+        self.assertTrue(out, err)
+        return code, json.loads(out)
+
+    def test_a_key_in_a_published_source_map(self):
+        code, report = self._scan("/map")
+        self.assertEqual(code, 2)
+        self.assertIn(f"Source map: {self.base}/app.js.map#src/api.ts", [f["source"] for f in report["findings"] if f["type"] == "github_pat"])
+
+    def test_a_source_map_that_is_not_published_is_not_a_gap(self):
+        self.assertEqual(self._scan("/nomap")[1]["coverage_status"], "complete")
+
+    def test_a_page_that_never_goes_quiet_is_scanned_and_marked_incomplete(self):
+        _code, report = self._scan("/poll", budget="5")
+        self.assertIn("github_pat", [f["type"] for f in report["findings"]])
+        self.assertEqual(report["coverage_status"], "incomplete")
+
+    def test_a_dead_port_is_named_as_such(self):
+        with socket.socket() as unused:
+            unused.bind(("127.0.0.1", 0))
+            url = f"http://127.0.0.1:{unused.getsockname()[1]}/"
+        code, _out, err = _run("browser-scan", url)
+        self.assertEqual(code, 1)
+        self.assertIn("nothing answered at that address", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

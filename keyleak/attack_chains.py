@@ -157,12 +157,12 @@ SEED_CHAINS: Tuple[ChainRule, ...] = (
     ),
     ChainRule(
         id="sourcemap-secret-recovery",
-        name="Secret recovery accelerated by exposed source map",
+        name="Secret beside a source map reference",
         legs=(ChainLeg(types=("source_map_reference",)), ChainLeg(types=_SECRET_TYPES)),
         severity="high",
-        narrative="An exposed source map reveals pre-minified code AND a real secret is "
-                  "present in the shipped JS. The source map makes the secret (and the "
-                  "auth/authz flow around it) trivial to locate and abuse.",
+        narrative="The shipped JS names a source map AND contains a real secret. If the "
+                  "map is published, it makes the secret (and the auth/authz flow "
+                  "around it) trivial to locate and abuse.",
         remediation="Stop publishing source maps to production, and rotate + server-side "
                     "the exposed secret.",
     ),

@@ -10,6 +10,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+import requests
+
 from .net_guard import SSRFBlocked
 from .proxy import requests_proxies
 
@@ -37,6 +39,17 @@ def denied_browser_proxy():
             thread.join(timeout=2)
 
 
+def _failure_reason(exc):
+    """Name the failure without quoting it: exception text can hold credential-bearing URLs."""
+    if isinstance(exc, requests.exceptions.SSLError):
+        return "its TLS certificate is not trusted"
+    if isinstance(exc, (requests.exceptions.Timeout, TimeoutError)):
+        return "it did not answer in time"
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return "nothing answered at that address; check the host, the port and that the server is running"
+    return f"the request failed ({type(exc).__name__})"
+
+
 def install_guarded_routes(page, target_url, check_url, fetch, proxy=None, *, request_timeout=30):
     context = page.context
 
@@ -45,7 +58,7 @@ def install_guarded_routes(page, target_url, check_url, fetch, proxy=None, *, re
         return parsed.scheme.lower(), parsed.hostname, parsed.port if parsed.port is not None else (443 if parsed.scheme == "https" else 80)
 
     credentials_origin = origin(target_url)
-    state = {"blocked": 0, "failed": 0}
+    state = {"blocked": 0, "failed": 0, "first_failure": ""}
     sensitive = {"authorization", "cookie", "proxy-authorization", "apikey", "x-api-key"}
 
     session = context.new_cdp_session(page)
@@ -154,6 +167,7 @@ def install_guarded_routes(page, target_url, check_url, fetch, proxy=None, *, re
             # Exception text can contain credential-bearing URLs or headers.
             _LOG.debug("Guarded browser request failed closed (%s)", type(exc).__name__)
             state["failed"] += 1
+            state["first_failure"] = state["first_failure"] or _failure_reason(exc)
         redirects.pop(request_id, None)
         try:
             session.send("Fetch.failRequest", {"requestId": request_id, "errorReason": "BlockedByClient"})

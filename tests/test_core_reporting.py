@@ -179,7 +179,7 @@ class ReportingTests(unittest.TestCase):
 
     def test_finding_fingerprint_skips_output_without_key(self):
         with mock.patch.object(fingerprints_module, "_warned_missing_key", False):
-            with self.assertLogs("keyleak.fingerprints", level="WARNING") as captured:
+            with self.assertLogs("keyleak.fingerprints", level="INFO") as captured:
                 with mock.patch.dict("os.environ", {}, clear=True):
                     fingerprint = finding_fingerprint(
                         detector_id="test:openai_api_key",
@@ -192,20 +192,20 @@ class ReportingTests(unittest.TestCase):
         self.assertEqual(fingerprint, "")
         self.assertEqual(
             captured.output,
-            ["WARNING:keyleak.fingerprints:KEYLEAK_FINDING_FINGERPRINT_KEY is not set; finding fingerprints are disabled."],
+            ["INFO:keyleak.fingerprints:KEYLEAK_FINDING_FINGERPRINT_KEY is not set; finding fingerprints are disabled."],
         )
 
     def test_finding_fingerprint_warns_once_without_key(self):
         with mock.patch.object(fingerprints_module, "_warned_missing_key", False):
             with mock.patch.dict("os.environ", {}, clear=True):
-                with self.assertLogs("keyleak.fingerprints", level="WARNING") as captured:
+                with self.assertLogs("keyleak.fingerprints", level="INFO") as captured:
                     finding_fingerprint(
                         detector_id="test:openai_api_key",
                         source="app.py",
                         raw_value="sk-proj-secret-value",
                     )
                 self.assertEqual(len(captured.output), 1)
-                with self.assertNoLogs("keyleak.fingerprints", level="WARNING"):
+                with self.assertNoLogs("keyleak.fingerprints", level="INFO"):
                     finding_fingerprint(
                         detector_id="test:openai_api_key",
                         source="app.py",

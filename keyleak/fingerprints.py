@@ -52,7 +52,7 @@ def finding_fingerprint(
     if not key:
         global _warned_missing_key
         if not _warned_missing_key:
-            logger.warning(
+            logger.info(
                 "%s is not set; finding fingerprints are disabled.",
                 FINDING_FINGERPRINT_HMAC_KEY_ENV,
             )

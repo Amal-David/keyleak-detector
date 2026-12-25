@@ -33,15 +33,17 @@ from urllib.parse import urljoin, urlparse, urlunparse
 
 from .detectors import detectors_for_packs, find_detector, normalize_packs
 from .extension_bundle import extension_pattern_payload
-from .local_scanner import _public_by_design_key, scan_text
+from .local_scanner import SUPABASE_ADMIN_KEY_TEXT, _public_by_design_key, is_supabase_admin_jwt, scan_text
 from .models import Evidence, Finding, ScanReport, build_coverage, coverage_is_incomplete
 from .net_guard import SSRFBlocked, scan_target_block_reason, url_block_reason
 from .redaction import new_run_salt, redact_url, redact_value, stable_id
 from .fingerprints import finding_fingerprint
 from .reporting import build_report
 from .auth_state import scoped_auth_state
+from .sourcemaps import SourceMapError, extract_inline_sourcemap, find_sourcemap_url, is_safe_remote_url, parse_sourcemap_payload
 from .browser_transport import MAX_RESPONSE_BYTES, denied_browser_proxy, install_guarded_routes
 from .net_guard import guarded_request
+from .proxy import requests_proxies
 
 
 _LOG = logging.getLogger(__name__)
@@ -229,6 +231,7 @@ _RUN_ANALYZER_SCRIPT = """async () => {
   }
   return findings;
 }"""
+MAX_SOURCE_MAPS = 20
 CDP_MAX_BODY_BYTES = MAX_RESPONSE_BYTES
 CDP_MAX_TOTAL_BUFFER_BYTES = 5 * CDP_MAX_BODY_BYTES
 CDP_TEXT_HINTS = (
@@ -646,6 +649,7 @@ class _CdpNetworkCapture:
         self.requests: Dict[str, Dict[str, Any]] = {}
         self._findings: List[Finding] = []
         self.unread_bodies = 0
+        self.source_maps: Dict[str, str] = {}
         self._detectors = _browser_detectors()
 
     def start(self) -> None:
@@ -716,6 +720,30 @@ class _CdpNetworkCapture:
                 finding.evidence.request_url,
             )
             self._findings.append(finding)
+
+    def scan_source_maps(self, fetch: Callable[[str], Optional[str]]) -> int:
+        """Scan the original sources behind each script's source map. Return how many maps went unread."""
+        unread = max(0, len(self.source_maps) - MAX_SOURCE_MAPS)
+        for script_url, map_url in list(self.source_maps.items())[:MAX_SOURCE_MAPS]:
+            try:
+                if map_url.startswith("data:"):
+                    entries, label = extract_inline_sourcemap(map_url), script_url
+                elif is_safe_remote_url(map_url, script_url):
+                    label = urljoin(script_url, map_url)
+                    text = fetch(label)
+                    entries = parse_sourcemap_payload(text) if text is not None else []
+                else:
+                    entries = None
+                if entries is None:
+                    raise SourceMapError("unsupported source map location")
+            except Exception as exc:
+                # Exception text can contain credential-bearing URLs.
+                _LOG.debug("Source map was not read (%s)", type(exc).__name__)
+                unread += 1
+                continue
+            for entry in entries:
+                self._scan_text(entry.content, f"Source map: {redact_url(label)}#{entry.source_path}", label)
+        return unread
 
     def _remember(self, request_id: str, **updates: Any) -> Dict[str, Any]:
         record = self.requests.setdefault(request_id, {})
@@ -796,6 +824,9 @@ class _CdpNetworkCapture:
             body = _decode_cdp_body(payload)
             if payload.get("body") and not body:
                 self.unread_bodies += 1
+            map_url = find_sourcemap_url(body) if body else None
+            if map_url:
+                self.source_maps[url] = map_url
             self._scan_text(
                 body,
                 f"CDP Response Body: {redact_url(url)}",
@@ -894,7 +925,7 @@ def run_browser_scan(
         raise SSRFBlocked(initial_block_reason)
 
     try:
-        from playwright.sync_api import sync_playwright  # type: ignore
+        from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, sync_playwright  # type: ignore
     except ImportError as exc:  # pragma: no cover
         raise ImportError(
             "keyleak browser-scan requires Playwright. "
@@ -939,7 +970,17 @@ def run_browser_scan(
         )
         page.set_default_timeout(scan_budget_seconds * 1000)
         cdp_capture = _start_cdp_capture(context, page, url, run_salt)
-        response = page.goto(url, wait_until="networkidle")
+        try:
+            response = page.goto(url, wait_until="load")
+        except Exception as exc:
+            if transport_state["first_failure"]:
+                raise RuntimeError(f"could not open {redact_url(url)}: {transport_state['first_failure']}.") from exc
+            raise
+        network_settled = True
+        try:
+            page.wait_for_load_state("networkidle")
+        except PlaywrightTimeoutError:
+            network_settled = False
         raw = page.evaluate(_RUN_ANALYZER_SCRIPT)
         if not isinstance(raw, list):
             raise RuntimeError("KeyLeak analyzer returned invalid findings; scan is incomplete.")
@@ -963,6 +1004,22 @@ def run_browser_scan(
         except Exception:
             pass
 
+        def fetch_source_map(map_url: str) -> Optional[str]:
+            if browser_request_block_reason(map_url, bounded_guard):
+                raise SSRFBlocked("Source map address is not allowed.")
+            with fetch_browser_request("GET", map_url, proxies=requests_proxies(proxy), timeout=15, stream=True) as reply:
+                if reply.status_code in (404, 410):
+                    return None  # Named by the script but not published.
+                if reply.status_code != 200:
+                    raise ValueError("source map request was not successful")
+                body = b""
+                for chunk in reply.iter_content(chunk_size=64 * 1024):
+                    body += chunk
+                    if len(body) > MAX_RESPONSE_BYTES:
+                        raise ValueError("source map exceeds the size limit")
+                return body.decode("utf-8", errors="replace")
+
+        unread_maps = cdp_capture.scan_source_maps(fetch_source_map) if cdp_capture else 0
         cdp_findings = cdp_capture.findings if cdp_capture else []
         if cdp_capture:
             cdp_capture.detach()
@@ -1001,6 +1058,10 @@ def run_browser_scan(
         coverage_reasons.append("Network capture was unavailable; response bodies were not scanned.")
     elif cdp_capture.unread_bodies:
         coverage_reasons.append(f"Did not scan {cdp_capture.unread_bodies} oversized or unavailable response body(ies).")
+    if unread_maps:
+        coverage_reasons.append(f"Did not read {unread_maps} source map(s) that the page's scripts name.")
+    if not network_settled:
+        coverage_reasons.append("The page kept making requests, so the scan covers only what had loaded when it stopped waiting.")
     page_loaded = response is None or response.ok
     if not page_loaded:
         coverage_reasons.append(f"The page answered HTTP {response.status}, so the application itself was not scanned.")
@@ -1082,7 +1143,10 @@ def _to_finding(entry: Dict[str, Any], target: str, run_salt: Optional[bytes] = 
         if key:
             public_key = _public_by_design_key(key_kind, key.group(0), str(entry.get("context") or ""))
             break
-    if public_key:
+    if key and is_supabase_admin_jwt(key_kind, key.group(0)):
+        severity = "critical"
+        risk_reason, remediation = SUPABASE_ADMIN_KEY_TEXT
+    elif public_key:
         severity, validation_status = "low", "public_by_design"
         risk_reason, remediation = public_key
     elif detector_id == "baas.supabase_publishable_key":

@@ -45,6 +45,11 @@ function inFirebaseConfig(content, start, end) {
   return FIREBASE_CONFIG_PROPERTY.test(before.slice(opening) + content.slice(start, end) + after.slice(0, closing));
 }
 
+const SUPABASE_ADMIN_KEY_TEXT = {
+  risk_reason: 'Supabase service_role key. It bypasses row-level security and can read and change every table.',
+  remediation: 'Rotate the key in the Supabase dashboard and use it only in server code. Client code needs the anon or publishable key.',
+};
+
 function supabaseRole(token) {
   try {
     const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
@@ -177,8 +182,10 @@ export function analyzeContent(content, source = '', meta = {}) {
       };
 
       const findingType = entry.finding_type || name;
-      if (['jwt_token', 'bearer_token'].includes(findingType) && source.startsWith('Browser Storage')
-          && supabaseRole(value) !== 'service_role') {
+      const isJwt = ['jwt_token', 'bearer_token'].includes(findingType);
+      if (isJwt && supabaseRole(value) === 'service_role') {
+        Object.assign(finding, SUPABASE_ADMIN_KEY_TEXT, { severity: 'critical' });
+      } else if (isJwt && source.startsWith('Browser Storage')) {
         finding.severity = 'low';
         finding.risk_reason = 'The site keeps a session token in browser storage, where any script on the page can read it.';
         finding.remediation = 'Prefer an HttpOnly cookie for the session.';

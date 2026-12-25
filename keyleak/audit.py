@@ -633,17 +633,11 @@ def _run_local_phase(
             return
         findings.extend(self_report.findings)
         source_reports.append(self_report)
-        _partial_phase(
-            plan,
-            "self_audit",
-            coverage,
-            {
-                "scanner": "self-audit",
-                "findings": len(self_report.findings),
-                "skipped_checks": ["poetry_lock_drift_external_command"],
-            },
-            "the optional poetry lock-drift subprocess is intentionally skipped in agentic audits",
-        )
+        _complete_phase(plan, "self_audit", coverage, {
+            "scanner": "self-audit",
+            "findings": len(self_report.findings),
+            "skipped_checks": ["poetry_lock_drift_external_command"],
+        })
     else:
         _skip_phase(
             plan,
@@ -1037,6 +1031,13 @@ def _audit_retest_command(options: AuditOptions) -> str:
         command.append("--attest-network-scope")
     if options.include_subdomains:
         command.append("--include-subdomains")
+    for flag, value in (("--baseline", options.baseline_path), ("--allowlist", options.allowlist_path), ("--out-dir", options.out_dir)):
+        if value:
+            command.extend([flag, str(Path(value).expanduser().resolve())])
+    if options.offline:
+        command.insert(1, "--offline")
+    if not options.apply_default_suppressions:
+        command.insert(1, "--no-default-suppressions")
     return _command(command)
 
 

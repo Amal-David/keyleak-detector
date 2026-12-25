@@ -322,7 +322,7 @@ const PATTERN_DEFINITIONS = [
     "min_entropy": 4.0,
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\baws.{0,30}(?:secret|access).{0,20}[\\\"'\\s:=]+(?![0-9a-f]{40}\\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
+    "pattern": "(?:\\baws.{0,30}(?:secret|access).{0,20}|\\b(?:AKIA|ASIA)[0-9A-Z]{16}[\\\"']?\\s*,?\\s*[\\\"']?(?:aws_)?secret[\\w-]{0,20})[\\\"'\\s:=]+(?![0-9a-f]{40}\\b)([A-Za-z0-9/+=]{40})(?![A-Za-z0-9/+=])",
     "provider_token": true,
     "references": [],
     "remediation": "Rotate the AWS secret, review CloudTrail activity, and use IAM roles or a secret manager instead.",
@@ -706,6 +706,35 @@ const PATTERN_DEFINITIONS = [
     "references": [],
     "remediation": "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
     "severity": "medium",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Supabase secret key exposed. It bypasses row-level security and can read and change every table.",
+    "detector_id": "leak.supabase_secret_key",
+    "finding_type": "supabase_secret_key",
+    "flags": "gm",
+    "id": "supabase_secret_key",
+    "min_entropy": 3.8,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "\\bsb_secret_[A-Za-z0-9_-]{20,}\\b",
+    "provider_token": true,
+    "references": [
+      "https://supabase.com/docs/guides/api/api-keys"
+    ],
+    "remediation": "Delete the key in the Supabase dashboard, create a new one, and use it only in server code. Client code needs the publishable key.",
+    "severity": "critical",
     "validation_status": "validated"
   },
   {

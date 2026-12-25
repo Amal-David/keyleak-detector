@@ -1144,6 +1144,29 @@ export const DETECTOR_INFO = {
     "severity": "low",
     "validation_status": "public_by_design"
   },
+  "supabase_secret_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Supabase secret key exposed. It bypasses row-level security and can read and change every table.",
+    "detector_id": "leak.supabase_secret_key",
+    "finding_type": "supabase_secret_key",
+    "id": "supabase_secret_key",
+    "pack": "leak",
+    "references": [
+      "https://supabase.com/docs/guides/api/api-keys"
+    ],
+    "remediation": "Delete the key in the Supabase dashboard, create a new one, and use it only in server code. Client code needs the publishable key.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
   "supabase_url": {
     "attack_scenario": "Combined with the anon key, the project URL enables direct REST API queries against every table. Missing or misconfigured RLS makes all data readable by anyone.",
     "categories": [

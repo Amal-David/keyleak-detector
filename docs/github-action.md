@@ -137,3 +137,19 @@ Upload findings to GitHub Security tab:
   with:
     sarif_file: ${{ steps.keyleak.outputs.report-path }}
 ```
+
+## Allowlist file
+
+```yaml
+schema_version: 1
+entries:
+  - detector: leak.stripe_secret_key
+    source_contains: src/checkout/sample.ts
+    reason: Documented Stripe sample key
+    owner: "@your-team"
+    expires_at: "2027-03-01"
+```
+
+`reason`, `owner` and `expires_at` are required, and an entry stops applying
+after its expiry date. Give both `detector` and `source_contains` so the entry
+covers one place.

@@ -345,7 +345,7 @@ def format_html(report: ScanReport) -> str:
         {validation_badge}
       </div>
       <div class="finding-detail">{risk}</div>
-      <div class="finding-evidence">{evidence_text}</div>
+      <div class="finding-evidence">Found in: {e(_location(item))}<br>{evidence_text}</div>
       <div class="finding-fix">{remediation_html}</div>
     </div>"""
         finding_cards.append(card)
@@ -657,16 +657,25 @@ def report_to_text(report: ScanReport) -> str:
     for finding in payload["findings"][:10]:
         public = " (public by design)" if finding.get("validation_status") == "public_by_design" else ""
         lines.append(
-            f"- {finding['severity'].upper()} {finding['type']} at {finding['source']}: "
+            f"- {finding['severity'].upper()} {finding['type']} at {_location(finding)}: "
             f"{finding['evidence']['redacted_value']}{public}"
         )
         if finding["evidence"].get("byte_offset") is not None:
             lines.append("  " + _binary_location(finding["evidence"]))
         if probe := _probe_result(finding["evidence"]):
             lines.append("  Probe: " + probe)
+        remediation = _remediation_details(finding)
+        fix = remediation["fix_steps"][0] if remediation["structured"] and remediation["fix_steps"] else finding["remediation"]
+        if fix:
+            lines.append(f"  Fix: {fix}")
     if len(payload["findings"]) > 10:
         lines.append(f"... {len(payload['findings']) - 10} more findings")
     return "\n".join(lines)
+
+
+def _location(finding: Dict[str, Any]) -> str:
+    line = finding["evidence"].get("line")
+    return f"{finding['source']}:{line}" if line else finding["source"]
 
 
 def fail_threshold_met(report: ScanReport, threshold: str) -> bool:
@@ -742,6 +751,8 @@ def _retest_command(target: str, scan_mode: str, scan_options: Optional[Dict[str
         return f"keyleak local {safe_target}"
     if scan_mode == "browser":
         return f"keyleak browser-scan {safe_target}"
+    if scan_mode == "self-audit":
+        return f"keyleak self-audit {safe_target}"
     if scan_mode == "full-site":
         return f"keyleak site-scan {safe_target}"
     return f"keyleak scan {safe_target}"
