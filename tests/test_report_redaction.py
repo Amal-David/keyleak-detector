@@ -10,7 +10,7 @@ from pathlib import Path
 
 from keyleak.audit import AuditOptions, run_audit
 from keyleak.cli import main
-from keyleak.detectors import mask_secrets
+from keyleak.detectors import redact_secrets
 from keyleak.models import finding_from_legacy
 from keyleak.redaction import redact_url
 from tests.test_detection_accuracy import KEYS, _chars, _write
@@ -114,7 +114,7 @@ class ReportRedactionTests(unittest.TestCase):
     def test_overlapping_matches_are_masked_as_one(self):
         body = _chars(64)
         account = '{"type": "service_account", "private_key": "-----BEGIN ' + f'PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----"}}'
-        self.assertNotIn(body, mask_secrets(account))
+        self.assertNotIn(body, redact_secrets(account))
 
     def test_a_key_anywhere_in_an_address(self):
         key = KEYS["github_pat"]

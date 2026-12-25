@@ -121,11 +121,11 @@ def redact_url(url: object) -> str:
             consumed = value_end
             start = part.find("?", value_end)
         output.append(part[consumed:])
-    from .detectors import mask_secrets  # both modules import redaction through models
+    from .detectors import redact_secrets  # both modules import redaction through models
     from .suppressions import PROVIDER_TOKEN_DETECTORS
 
     # Only token formats: other detectors also match plain hosts and file names.
-    return mask_secrets("".join(output), PROVIDER_TOKEN_DETECTORS)
+    return redact_secrets("".join(output), PROVIDER_TOKEN_DETECTORS)
 
 
 def redact_snippet(

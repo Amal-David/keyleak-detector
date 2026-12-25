@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from .baas_validator import _decode_jwt_claims
-from .detectors import Detector, categories_for_packs, detectors_for_categories, mask_secrets, normalize_packs
+from .detectors import Detector, categories_for_packs, detectors_for_categories, redact_secrets, normalize_packs
 from .detectors_ast import detect_worm_shape, is_worm_shape_target
 from .detectors_fuzzy import FingerprintHit, load_corpus, match_fingerprints
 from .detectors_splittoken import SplitTokenMatch, collect_fragments, find_split_tokens
@@ -840,7 +840,7 @@ def _assigned_name(content: str, start: int) -> str:
     credential that no selected detector recognises.
     """
     match = _ASSIGNED_NAME.search(content[max(0, start - 60):start])
-    if not match or mask_secrets(match.group(1)) != match.group(1):
+    if not match or redact_secrets(match.group(1)) != match.group(1):
         return ""
     return match.group(1)
 

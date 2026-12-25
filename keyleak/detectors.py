@@ -95,7 +95,7 @@ def find_detector(canonical_id: str):
     return None
 
 
-def mask_secrets(text: str, detector_ids: Optional[Iterable[str]] = None) -> str:
+def redact_secrets(text: str, detector_ids: Optional[Iterable[str]] = None) -> str:
     """Replace every credential the leak pack, or the named detectors, recognise in ``text``."""
     # Match the original text throughout: one replacement can hide another's marker.
     spans = sorted(
