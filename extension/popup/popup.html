@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <title>KeyLeak</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -45,7 +46,7 @@
       font-family: inherit;
       font-size: 10px;
     }
-    button:hover { border-color: #64748b; color: #e2e8f0; }
+    button:hover { border-color: #94a3b8; color: #e2e8f0; }
     button.primary { background: #059669; border-color: #34d399; color: #031412; font-weight: 700; }
     button.danger { color: #fca5a5; border-color: #7f1d1d; }
     .verdict {
@@ -67,8 +68,8 @@
     .verdict-review { background: #78350f; color: #fcd34d; border-color: #d97706; }
     .verdict-block { background: #7f1d1d; color: #fca5a5; border-color: #dc2626; }
     .reason { color: #cbd5e1; line-height: 1.4; }
-    .target { color: #64748b; word-break: break-all; font-size: 10px; }
-    .privacy-note { color: #64748b; font-size: 9px; line-height: 1.4; }
+    .target { color: #94a3b8; word-break: break-all; font-size: 10px; }
+    .privacy-note { color: #94a3b8; font-size: 9px; line-height: 1.4; }
     .actions {
       padding: 10px 16px;
       border-bottom: 1px solid #1e293b;
@@ -79,7 +80,7 @@
     .status-line {
       padding: 8px 16px;
       border-bottom: 1px solid #1e293b;
-      color: #64748b;
+      color: #94a3b8;
       font-size: 10px;
       line-height: 1.4;
       display: none;
@@ -91,7 +92,7 @@
       line-height: 1.5;
     }
     .section-label {
-      color: #475569;
+      color: #94a3b8;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -123,7 +124,7 @@
     .status {
       padding: 18px;
       text-align: center;
-      color: #64748b;
+      color: #94a3b8;
       line-height: 1.5;
     }
     .finding {
@@ -159,7 +160,7 @@
       max-height: 48px;
       overflow: hidden;
     }
-    .finding-detail { font-size: 10px; color: #64748b; line-height: 1.5; margin-top: 4px; }
+    .finding-detail { font-size: 10px; color: #94a3b8; line-height: 1.5; margin-top: 4px; }
     .sample-preview {
       margin-top: 7px;
       color: #94a3b8;
@@ -200,7 +201,7 @@
     }
     .source-link { color: #4dabf7; text-decoration: none; cursor: pointer; }
     .source-link:hover { text-decoration: underline; }
-    .finding-locations { margin-top: 6px; font-size: 10px; color: #64748b; }
+    .finding-locations { margin-top: 6px; font-size: 10px; color: #94a3b8; }
     .finding-locations ul { margin: 4px 0 0 16px; padding: 0; list-style: disc; }
     .finding-locations li { margin: 2px 0; line-height: 1.4; }
     .finding-locations .source-link { color: #4dabf7; text-decoration: none; font-size: 10px; }
@@ -222,8 +223,8 @@
     .flag-high .flag-level { background: #78350f; color: #fcd34d; }
     .flag-medium { color: #93c5fd; }
     .flag-medium .flag-level { background: #1e3a5f; color: #93c5fd; }
-    .flag-info { color: #64748b; }
-    .flag-info .flag-level { background: #1e293b; color: #64748b; }
+    .flag-info { color: #94a3b8; }
+    .flag-info .flag-level { background: #1e293b; color: #94a3b8; }
     .fix {
       margin-top: 6px;
       padding: 7px;
@@ -253,7 +254,7 @@
       border: none;
       border-bottom: 2px solid transparent;
       background: none;
-      color: #64748b;
+      color: #94a3b8;
       padding: 8px 4px;
       font-family: inherit;
       font-size: 10px;
@@ -270,7 +271,7 @@
     .ref-empty-status {
       padding: 18px;
       text-align: center;
-      color: #64748b;
+      color: #94a3b8;
       line-height: 1.5;
       font-size: 11px;
     }
@@ -286,10 +287,10 @@
 
   <div id="verdictPanel" class="verdict">
     <div class="verdict-row">
-      <span id="verdictBadge" class="verdict-badge verdict-safe">SAFE TO SHIP</span>
+      <span id="verdictBadge" class="verdict-badge verdict-review" role="status">CHECKING</span>
       <button id="revealBtn" title="Temporarily reveal raw values in this popup">REVEAL</button>
     </div>
-    <div id="verdictReason" class="reason">Monitoring covered browser surfaces.</div>
+    <div id="verdictReason" class="reason">Reading the results for this page.</div>
     <div id="targetUrl" class="target"></div>
   </div>
 
@@ -306,10 +307,7 @@
       <button id="copySarifBtn">COPY SARIF</button>
     </div>
     <div class="privacy-note" style="padding: 0 16px 8px;">Raw values stay in service-worker memory and may be unavailable after an extension restart.</div>
-    <div id="actionStatus" class="status-line"></div>
-
-    <div id="coverage" class="coverage"></div>
-    <div id="scanStats" class="scan-stats" style="display: none;"></div>
+    <div id="actionStatus" class="status-line" role="status"></div>
 
     <div id="filters" class="filters" style="display: none;">
       <button class="filter-btn filter-critical active" data-severity="critical">CRIT</button>
@@ -321,6 +319,10 @@
     <div id="content">
       <div class="status">Monitoring active. Browse an app you own, then use the verdict here as a launch-gate signal.</div>
     </div>
+
+    <div id="coverage" class="coverage"></div>
+    <div id="scanStats" class="scan-stats" style="display: none;"></div>
+    <div class="actions"><button id="restoreBtn" title="Show findings hidden with SUPPRESS ID, on every site">RESTORE SUPPRESSED</button></div>
   </section>
 
   <section id="referenceView" style="display: none;">

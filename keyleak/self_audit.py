@@ -125,7 +125,7 @@ def _audit_workflow_uses(workflow_path: Path, repo_root: Path, content: str) -> 
             findings.append(_finding(
                 detector_id="self_audit.workflow_uses_tag_pinned",
                 finding_type="workflow_uses_tag_pinned",
-                severity="high",
+                severity="medium",
                 source=rel,
                 line=content.count("\n", 0, match.start()) + 1,
                 snippet=match.group(0).strip(),

@@ -247,8 +247,8 @@ key, not the key's secrecy.
 | Exit | Meaning |
 |---|---|
 | `0` | No finding at or above the `--fail-on` threshold |
-| `2` | At least one finding met the threshold (gate should fail) |
-| `1` | The scan itself errored (bad target, Playwright missing, etc.) |
+| `2` | At least one finding met the threshold, or file coverage was incomplete (gate should fail) |
+| `1` | The scan errored (bad target, Playwright missing, etc.), or an `audit` phase did not complete |
 
 For a CI gate use `--fail-on high`; to *see everything* during analysis use
 `--fail-on low` (so the exit code reflects "found something") and read the report.
@@ -279,7 +279,7 @@ the **reported file and line, and the live context,** before reporting a finding
   Security Rules** are locked down — the public key is only dangerous if it's
   unrestricted or the rules are open.
 - **Fixture / example / test paths.** `.env.example`, `/fixtures/`, `/tests/`,
-  `docker-compose.yml` and similar are hidden by default, and the report says how
+  `compose.dev.yml` and similar are hidden by default, and the report says how
   many findings that covers. Use `--no-default-suppressions` to see them; don't
   report them as live leaks. Provider-shaped keys there are shown at medium
   severity: check whether each one is live.
@@ -292,12 +292,15 @@ When in doubt, fetch the live URL and look at the surrounding code before escala
 
 ## Step 9 — Suppress known/expected findings
 
-- `--allowlist <file>` — suppress known-OK findings (JSON or line-based;
-  `keyleak-allowlist.yaml` is the repo default).
+- `--allowlist <file>` — suppress known-OK findings (YAML, JSON or line-based). The
+  CLI loads no allowlist by itself. The GitHub Action passes
+  `keyleak-allowlist.yaml` when the file exists; see the
+  [YAML format](github-action.md#allowlist-file).
 - `--baseline <prev-report.json>` — suppress everything already present in a previous
   report, so you only see *new* exposures (pairs well with `keyleak diff`). Set
   `KEYLEAK_FINDING_FINGERPRINT_KEY` for both runs to match individual keys; without
-  it, a baselined finding covers the same detector in the same file.
+  it, a baselined finding covers the same detector in the same file, and `keyleak
+  diff` matches by detector and file.
 - `--no-default-suppressions` — turn OFF the built-in fixture-path suppressions.
 
 ---

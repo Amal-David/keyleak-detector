@@ -191,11 +191,12 @@ runs:
         # Isolated Python prevents target-checkout modules from being imported.
         if METADATA=$(python -I - "$KL_FORMAT" "${JSON_REPORTS[@]}" <<'PY'
         import json
+        import secrets
         import sys
         from pathlib import Path
 
         from keyleak.models import ScanReport
-        from keyleak.reporting import format_html, format_markdown, format_sarif
+        from keyleak.reporting import format_html, format_markdown, format_sarif, report_to_text
 
         output_format = sys.argv[1]
         formatters = {"html": format_html, "markdown": format_markdown, "sarif": format_sarif}
@@ -217,6 +218,10 @@ runs:
                 if count != len(report.findings) or status != report.verdict["status"]:
                     raise ValueError("Report metadata disagrees with findings")
                 findings += count
+                if report.findings:
+                    # File names come from the checkout and could hold workflow commands.
+                    token = secrets.token_hex(16)
+                    print(f"::stop-commands::{token}", report_to_text(report), f"::{token}::", sep="\n", file=sys.stderr)
                 if verdicts[status] > verdicts[verdict]:
                     verdict = status
                 if output_format != "json":

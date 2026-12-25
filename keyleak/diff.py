@@ -16,6 +16,7 @@ falling back to the older ``id`` field for legacy reports.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
@@ -137,10 +138,24 @@ def diff_reports(baseline: ScanReport, current: ScanReport) -> ScanReport:
         for finding in baseline.findings
         for key in _identity_keys(finding)
     }
-    new_findings = [
-        f for f in current.findings
-        if not _identity_keys(f).intersection(baseline_ids)
-    ]
+    # Two fingerprints say for certain whether a key is the same. When either
+    # side has none, match by detector and file, and report any finding beyond
+    # the baseline's count.
+    current_ids = {key for finding in current.findings for key in _identity_keys(finding)}
+    unmatched = Counter(
+        (f.detector_id, f.source, bool(f.fingerprint)) for f in baseline.findings if not _identity_keys(f).intersection(current_ids)
+    )
+    new_findings = []
+    for finding in current.findings:
+        if _identity_keys(finding).intersection(baseline_ids):
+            continue
+        place = (finding.detector_id, finding.source)
+        candidates = [(*place, False)] if finding.fingerprint else [(*place, False), (*place, True)]
+        match = next((candidate for candidate in candidates if unmatched[candidate] > 0), None)
+        if match:
+            unmatched[match] -= 1
+            continue
+        new_findings.append(finding)
     report = build_report(
         current.target or baseline.target,
         new_findings,

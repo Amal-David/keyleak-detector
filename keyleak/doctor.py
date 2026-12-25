@@ -13,6 +13,7 @@ import shutil
 import socket
 import subprocess
 import sys
+from pathlib import Path
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -79,7 +80,17 @@ def check_playwright() -> CheckResult:
             "Playwright is not installed (browser-scan + live-URL scan unavailable).",
             fix="`pip install playwright && python -m playwright install chromium`",
         )
-    return _ok("playwright", "Playwright Python bindings installed.")
+    from playwright.sync_api import sync_playwright
+
+    with sync_playwright() as playwright:
+        installed = Path(playwright.chromium.executable_path).exists()
+    if not installed:
+        return _warn(
+            "playwright",
+            "Playwright is installed but its Chromium browser is not (browser-scan unavailable).",
+            fix="`python -m playwright install chromium`",
+        )
+    return _ok("playwright", "Playwright and its Chromium browser are installed.")
 
 
 def check_mitmproxy_cert() -> CheckResult:

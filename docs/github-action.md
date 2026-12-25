@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amal-David/keyleak-detector@v0.9.0
+      - uses: Amal-David/keyleak-detector@v0.9.1
         with:
           mode: local
           fail-on: high
@@ -34,7 +34,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amal-David/keyleak-detector@v0.9.0
+      - uses: Amal-David/keyleak-detector@v0.9.1
         with:
           mode: browser
           url: ${{ github.event.deployment_status.target_url }}
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Amal-David/keyleak-detector@v0.9.0
+      - uses: Amal-David/keyleak-detector@v0.9.1
         with:
           mode: browser
           url: ${{ github.event.deployment_status.environment_url }}
@@ -66,7 +66,7 @@ jobs:
 ### Full scan (local + browser)
 
 ```yaml
-- uses: Amal-David/keyleak-detector@v0.9.0
+- uses: Amal-David/keyleak-detector@v0.9.1
   with:
     mode: both
     url: https://preview.example.com
@@ -125,7 +125,7 @@ whose report still identifies high-severity findings as `BLOCK_SHIP`.
 Upload findings to GitHub Security tab:
 
 ```yaml
-- uses: Amal-David/keyleak-detector@v0.9.0
+- uses: Amal-David/keyleak-detector@v0.9.1
   id: keyleak
   with:
     mode: local
@@ -137,3 +137,19 @@ Upload findings to GitHub Security tab:
   with:
     sarif_file: ${{ steps.keyleak.outputs.report-path }}
 ```
+
+## Allowlist file
+
+```yaml
+schema_version: 1
+entries:
+  - detector: leak.stripe_secret_key
+    source_contains: src/checkout/sample.ts
+    reason: Documented Stripe sample key
+    owner: "@your-team"
+    expires_at: "2027-03-01"
+```
+
+`reason`, `owner` and `expires_at` are required, and an entry stops applying
+after its expiry date. Give both `detector` and `source_contains` so the entry
+covers one place.

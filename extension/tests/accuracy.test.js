@@ -81,7 +81,7 @@ test('harmless text raises no alarm', () => {
 test('a session token in storage is low, a service_role key there is not', () => {
   const storage = value => scan(`k=${value}`, { url: '', source: 'Browser Storage (localStorage:k)' })[0].severity;
   assert.equal(storage(jwt({ sub: '1' })), 'low');
-  assert.equal(storage(jwt({ iss: 'supabase', role: 'service_role' })), 'medium');
+  assert.equal(storage(jwt({ iss: 'supabase', role: 'service_role' })), 'critical');
 });
 
 test('no finding shows any key found beside it, even cut off or in a URL', () => {

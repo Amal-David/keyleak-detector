@@ -316,6 +316,13 @@ export function verdictForFindings(findings, { target = '', coverage = null } = 
         : 'Nothing on this page has been scanned yet.',
     };
   }
+  if (coverage?.skipped_scripts) {
+    return {
+      status: 'REVIEW',
+      label: 'REVIEW',
+      reason: 'A script on this page was not scanned: it redirects, is over 2 MB, or is on another local address. Run the full scan.',
+    };
+  }
   return {
     status: 'SAFE_TO_SHIP',
     label: 'SAFE TO SHIP',
@@ -396,6 +403,7 @@ export function coverageForStats(stats = {}) {
   if (stats.devtoolsBodies) covered.push('DevTools network bodies');
 
   return {
+    skipped_scripts: stats.skippedScripts || 0,
     level: covered.length >= 4 ? 'strong' : covered.length > 0 ? 'partial' : 'waiting',
     covered,
     note: covered.length

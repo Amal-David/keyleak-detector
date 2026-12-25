@@ -13,7 +13,7 @@ does not install the skill in an agent host.
 Install KeyLeak using your normal approved Python environment (Python 3.12+):
 
 ```bash
-python -m pip install 'keyleak-detector==0.9.0'
+python -m pip install 'keyleak-detector==0.9.1'
 keyleak capabilities --json
 ```
 
@@ -24,8 +24,8 @@ The [Skills CLI](https://github.com/vercel-labs/skills) supports the portable
 your host from the project that should receive the skill:
 
 ```bash
-npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.0 --skill keyleak --agent claude-code --copy
-npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.0 --skill keyleak --agent codex --copy
+npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.1 --skill keyleak --agent claude-code --copy
+npx skills@1.10.1 add Amal-David/keyleak-detector@v0.9.1 --skill keyleak --agent codex --copy
 ```
 
 These commands pin both the installer version and the KeyLeak release. Select
@@ -36,20 +36,20 @@ separately as shown above. Use the copy helper below for OMP.
 
 ## Install from the release ZIP (all three hosts)
 
-Download `keyleak-agent-skill-v0.9.0.zip` and `SHA256SUMS` from the
-[v0.9.0 release](https://github.com/Amal-David/keyleak-detector/releases/tag/v0.9.0).
+Download `keyleak-agent-skill-v0.9.1.zip` and `SHA256SUMS` from the
+[v0.9.1 release](https://github.com/Amal-David/keyleak-detector/releases/tag/v0.9.1).
 Check the archive's digest against its matching filename entry in `SHA256SUMS`:
 
 ```bash
-sha256sum keyleak-agent-skill-v0.9.0.zip
+sha256sum keyleak-agent-skill-v0.9.1.zip
 ```
 
-On macOS, use `shasum -a 256 keyleak-agent-skill-v0.9.0.zip` instead. After the
+On macOS, use `shasum -a 256 keyleak-agent-skill-v0.9.1.zip` instead. After the
 digest matches, extract the archive and review the included skill:
 
 ```bash
-unzip keyleak-agent-skill-v0.9.0.zip
-cd keyleak-agent-skill-v0.9.0
+unzip keyleak-agent-skill-v0.9.1.zip
+cd keyleak-agent-skill-v0.9.1
 ```
 
 From the extracted directory, copy the skill to the existing project where you
@@ -76,7 +76,7 @@ skill folder to a backup outside the host's discovery directory before installin
 The same helper works from a trusted checkout of the release:
 
 ```bash
-git clone --branch v0.9.0 --depth 1 https://github.com/Amal-David/keyleak-detector.git
+git clone --branch v0.9.1 --depth 1 https://github.com/Amal-David/keyleak-detector.git
 cd keyleak-detector
 python scripts/install_agent_skill.py --agent codex --project /path/to/your-project
 ```

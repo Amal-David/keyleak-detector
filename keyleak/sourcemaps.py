@@ -31,7 +31,7 @@ from urllib.parse import unquote, urljoin, urlparse
 
 MAX_SOURCEMAP_BYTES = 8 * 1024 * 1024  # 8 MiB
 SOURCE_MAPPING_RE = re.compile(
-    r"(?://[#@]|/\*[#@])\s*sourceMappingURL=([^\s'\"<>*]+)\s*\*?/?\s*$",
+    r"(?://[#@]|/\*[#@])\s*sourceMappingURL=([^\s'\"<>*]+)\s*(?:\*/?\s*|/\s*)?$",
     re.MULTILINE,
 )
 
