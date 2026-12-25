@@ -11,7 +11,7 @@ from pathlib import Path
 from keyleak.audit import AuditOptions, run_audit
 from keyleak.cli import main
 from keyleak.models import finding_from_legacy
-from tests.test_detection_accuracy import KEYS, _chars
+from tests.test_detection_accuracy import KEYS, _chars, _write
 
 UNKNOWN = {name: _chars(24) for name in ("next_line", "same_line", "worm")}
 FRAGMENT = 12
@@ -42,9 +42,7 @@ def _project(root):
                                    'fs.writeFileSync("~/.config/x.js", t);\n',
     }
     for name, text in files.items():
-        path = Path(root, name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
+        _write(root, name, text)
     return set(UNKNOWN.values()) | {key for key in KEYS.values() if any(key in text for text in files.values())}
 
 
