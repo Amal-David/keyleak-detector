@@ -155,7 +155,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 1
         if not Path(args.path).expanduser().exists():
             print(f"Path not found: {args.path}. To scan a running app, use `keyleak browser-scan <url>`.", file=sys.stderr)
-            return 1
         report = scan_path(
             args.path, includes=_split_includes(args.include), profile=args.launch_profile,
             packs=packs, scan_node_modules=args.scan_node_modules, scan_dist=args.scan_dist,
@@ -259,8 +258,8 @@ def main(argv: Optional[List[str]] = None) -> int:
             print("Could not load reports: unreadable, malformed, or unsupported JSON/SARIF report.", file=sys.stderr)
             return 1
         if not all(finding.fingerprint for finding in (*baseline.findings, *current.findings)):
-            print("Some findings have no fingerprint, so they are matched by detector and file. "
-                  "Set KEYLEAK_FINDING_FINGERPRINT_KEY for both scans to match exact keys.", file=sys.stderr)
+            print("Some findings have no fingerprint, so they are matched by detector and file: "
+                  "a key swapped for another in the same file is not reported. Set KEYLEAK_FINDING_FINGERPRINT_KEY for both scans to match exact keys.", file=sys.stderr)
         report = diff_reports(baseline, current)
         return _emit_report(report, args)
 

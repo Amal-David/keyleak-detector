@@ -138,20 +138,22 @@ def diff_reports(baseline: ScanReport, current: ScanReport) -> ScanReport:
         for finding in baseline.findings
         for key in _identity_keys(finding)
     }
-    # Without fingerprints nothing identifies a key across runs, so match by
-    # detector and file, and report any finding beyond the baseline's count.
+    # Two fingerprints say for certain whether a key is the same. When either
+    # side has none, match by detector and file, and report any finding beyond
+    # the baseline's count.
     current_ids = {key for finding in current.findings for key in _identity_keys(finding)}
     unmatched = Counter(
-        (f.detector_id, f.source) for f in baseline.findings if not _identity_keys(f).intersection(current_ids)
+        (f.detector_id, f.source, bool(f.fingerprint)) for f in baseline.findings if not _identity_keys(f).intersection(current_ids)
     )
-    baseline_has_gaps = not all(f.fingerprint for f in baseline.findings)
     new_findings = []
     for finding in current.findings:
         if _identity_keys(finding).intersection(baseline_ids):
             continue
         place = (finding.detector_id, finding.source)
-        if (baseline_has_gaps or not finding.fingerprint) and unmatched[place] > 0:
-            unmatched[place] -= 1
+        candidates = [(*place, False)] if finding.fingerprint else [(*place, False), (*place, True)]
+        match = next((candidate for candidate in candidates if unmatched[candidate] > 0), None)
+        if match:
+            unmatched[match] -= 1
             continue
         new_findings.append(finding)
     report = build_report(

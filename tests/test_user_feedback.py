@@ -54,8 +54,8 @@ class CommandLineTests(unittest.TestCase):
                 os.chdir(previous)
 
     def test_a_wrong_target_says_what_to_type(self):
-        code, out, err = _run("local", "localhost:3000")
-        self.assertEqual((code, out), (1, ""))
+        code, out, err = _run("local", "localhost:3000", "--json")
+        self.assertEqual((code, json.loads(out)["coverage_status"]), (2, "incomplete"))
         self.assertIn("browser-scan", err)
         code, out, err = _run("browser-scan", "localhost:3000")
         self.assertEqual((code, out), (1, ""))
@@ -128,6 +128,15 @@ class DiffTests(unittest.TestCase):
             ])
         self.assertEqual(diff_reports(report("old", 2), report("new", 2)).findings, [])
         self.assertEqual(len(diff_reports(report("old", 2), report("new", 3)).findings), 1)
+
+    def test_diff_reports_a_replaced_key_when_both_scans_have_fingerprints(self):
+        def report(fingerprint):
+            # Self-audit findings never have a fingerprint.
+            findings = [Finding(kind, "high", 0.9, f"leak.{kind}", "a.py", Evidence("a.py"), "", "", id=f"{kind}{fingerprint}", fingerprint=value)
+                        for kind, value in (("github_pat", fingerprint), ("workflow_uses_tag_pinned", None))]
+            return ScanReport("t", "audit", findings)
+
+        self.assertEqual([f.type for f in diff_reports(report("one"), report("two")).findings], ["github_pat"])
 
 
 class SupabaseAdminKeyTests(unittest.TestCase):
