@@ -103,8 +103,12 @@ class AuditOutputTests(unittest.TestCase):
             os.chdir(root)
             try:
                 Path("a.py").write_text("print(1)\n")
-                run_audit(AuditOptions(target=".", intent="ship"))
                 audits = Path(".keyleak/audits")
+                audits.mkdir(parents=True)
+                # A scanned project can plant a link here; its target must survive.
+                (audits / ".gitignore").symlink_to(Path("a.py").resolve())
+                run_audit(AuditOptions(target=".", intent="ship"))
+                self.assertEqual(Path("a.py").read_text(), "print(1)\n")
                 self.assertEqual((audits / ".gitignore").read_text(), "*\n")
                 (audits / "old.json").write_text(json.dumps({"key": KEYS["github_pat"]}))
                 report = json.loads(_cli("local", ".", "--json"))
