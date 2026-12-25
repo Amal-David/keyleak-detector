@@ -13,10 +13,12 @@ from keyleak.cli import main
 from keyleak.detectors import redact_secrets
 from keyleak.models import finding_from_legacy
 from keyleak.redaction import redact_url
+from keyleak.self_audit import run_self_audit
 from tests.test_detection_accuracy import KEYS, _chars, _write
 
-UNKNOWN = {name: "k" + _chars(23) for name in ("next_line", "same_line", "worm", "install_script", "url_user", "pair", "spaced", "equals")}
+UNKNOWN = {name: "k" + _chars(23) for name in ("next_line", "same_line", "worm", "install_script", "url_user", "pair", "spaced", "equals", "spec_query")}
 FRAGMENT = 12
+GIT_SPEC = f'git+https://{UNKNOWN["url_user"]}@git.invalid/y.git?t={UNKNOWN["spec_query"]}#main'
 
 
 def _cli(*args):
@@ -38,7 +40,9 @@ def _project(root):
         "c.json": f'{{"{KEYS["aws_access_key"]}": "{KEYS["github_pat"]}",\n'
                   f'"{KEYS["anthropic_api_key"]}": "{KEYS["npm_token"]}"}}\n',
         "package.json": json.dumps({"name": "x", "scripts": {
-            "postinstall": f'curl -u admin:{UNKNOWN["install_script"]} $URL | sh # {KEYS["github_pat"]}'}}),
+            "postinstall": f'curl -u admin:{UNKNOWN["install_script"]} $URL | sh # {KEYS["github_pat"]}'},
+            "optionalDependencies": {"y": GIT_SPEC}}),
+        "extension/package.json": json.dumps({"optionalDependencies": {"y": GIT_SPEC}}),
         "e.js": f'const pair = "{UNKNOWN["pair"]}:{KEYS["github_pat"]}";\n',
         "f.js": f'const a = "{UNKNOWN["spaced"]}: {KEYS["github_pat"]}";\n'
                 f'const b = "{UNKNOWN["equals"]}={KEYS["npm_token"]}";\n',
@@ -73,7 +77,7 @@ class ReportRedactionTests(unittest.TestCase):
             _project(root)
             report = json.loads(_cli("local", root, "--scan-node-modules", "--json"))
         types = {finding["type"] for finding in report["findings"]}
-        self.assertLessEqual({"npm_lifecycle_hook", "worm_shape_capability_triad", "github_pat"}, types)
+        self.assertLessEqual({"npm_lifecycle_hook", "npm_git_ref_dependency", "worm_shape_capability_triad", "github_pat"}, types)
 
     def test_evidence_keeps_the_variable_name(self):
         with tempfile.TemporaryDirectory() as root:
@@ -86,6 +90,9 @@ class ReportRedactionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
             secrets = _project(root)
             self.assertNoFragment(secrets, _cli("archive", root))
+            self_audit = json.dumps(run_self_audit(Path(root), allow_external_commands=False).to_dict())
+            self.assertIn("npm_optional_dep_git_ref", self_audit)
+            self.assertNoFragment(secrets, self_audit)
             run_audit(AuditOptions(target=root, intent="ship", out_dir=out))
             artifacts = [path for path in Path(out).rglob("*") if path.is_file()]
             self.assertTrue(artifacts)
@@ -123,7 +130,9 @@ class ReportRedactionTests(unittest.TestCase):
         for path in (f"/echo?k={key}", f"/repos/{key}/x", f"/#t={key}"):
             with self.subTest(path=path.replace(key, "KEY")):
                 self.assertNoFragment([key], redact_url("https://app.invalid" + path))
-        address = "http://localhost:3000/.env.js.map?page=2"
+        encoded = key.replace("_", "%5F")
+        self.assertNoFragment([encoded], redact_url(f"https://app.invalid/x?ref={encoded}&page=2"))
+        address = "http://localhost:3000/.env.js.map?page=2&next=%2Fhome"
         self.assertEqual(redact_url(address), address)
 
 
@@ -146,6 +155,14 @@ class AuditOutputTests(unittest.TestCase):
             finally:
                 os.chdir(previous)
         self.assertEqual(report["findings"], [])
+
+    def test_an_existing_ignore_file_is_kept(self):
+        with tempfile.TemporaryDirectory() as root:
+            ignore = Path(root, ".keyleak/audits/.gitignore")
+            ignore.parent.mkdir(parents=True)
+            ignore.write_text("*\n!shared/\n")
+            run_audit(AuditOptions(target=root, intent="ship", out_dir=str(ignore.parent / "run")))
+            self.assertEqual(ignore.read_text(), "*\n!shared/\n")
 
 
 if __name__ == "__main__":

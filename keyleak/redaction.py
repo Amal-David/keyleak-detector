@@ -95,6 +95,9 @@ def redact_url(url: object) -> str:
     if not url:
         return ""
 
+    from .detectors import redact_secrets  # both modules import redaction through models
+    from .suppressions import PROVIDER_TOKEN_DETECTORS
+
     text = str(url)
 
     output = []
@@ -117,13 +120,15 @@ def redact_url(url: object) -> str:
                 value_end = len(part)
             key, value = part[start + 1:equals], part[value_start:value_end]
             output.append(part[consumed:value_start])
-            output.append(redact_value(value) if unquote_plus(key).lower() in SECRET_QUERY_KEYS else value)
+            decoded = unquote_plus(value)
+            if unquote_plus(key).lower() in SECRET_QUERY_KEYS:
+                value = redact_value(value)
+            elif decoded != value and redact_secrets(decoded, PROVIDER_TOKEN_DETECTORS) != decoded:
+                value = "[redacted]"
+            output.append(value)
             consumed = value_end
             start = part.find("?", value_end)
         output.append(part[consumed:])
-    from .detectors import redact_secrets  # both modules import redaction through models
-    from .suppressions import PROVIDER_TOKEN_DETECTORS
-
     # Only token formats: other detectors also match plain hosts and file names.
     return redact_secrets("".join(output), PROVIDER_TOKEN_DETECTORS)
 
