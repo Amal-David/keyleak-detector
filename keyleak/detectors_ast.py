@@ -96,7 +96,6 @@ class WormShapeMatch:
     env_read_line: int
     net_egress_line: int
     persistence_write_line: int
-    excerpt_window: str
 
 
 def detect_worm_shape(text: str, source: str) -> Optional[WormShapeMatch]:
@@ -117,15 +116,11 @@ def detect_worm_shape(text: str, source: str) -> Optional[WormShapeMatch]:
             for write_hit in by_cap["persistence_write"]:
                 lines = [env_hit.line, net_hit.line, write_hit.line]
                 if max(lines) - min(lines) <= MAX_CAPABILITY_WINDOW_LINES:
-                    window_start = min(lines)
-                    window_end = max(lines)
-                    excerpt = _slice_lines(text, window_start, window_end)
                     return WormShapeMatch(
                         source=source,
                         env_read_line=env_hit.line,
                         net_egress_line=net_hit.line,
                         persistence_write_line=write_hit.line,
-                        excerpt_window=excerpt,
                     )
     return None
 
@@ -161,10 +156,3 @@ def _line_at(text: str, offset: int, radius: int = 80) -> str:
     start = max(0, offset - radius)
     end = min(len(text), offset + radius)
     return text[start:end].replace("\n", " ").strip()
-
-
-def _slice_lines(text: str, start_line: int, end_line: int) -> str:
-    lines = text.splitlines()
-    start = max(0, start_line - 1)
-    end = min(len(lines), end_line)
-    return "\n".join(lines[start:end])

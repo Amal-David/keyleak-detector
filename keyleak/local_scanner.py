@@ -11,14 +11,13 @@ from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from .baas_validator import _decode_jwt_claims
-from .detectors import Detector, categories_for_packs, detectors_for_categories, normalize_packs
+from .detectors import Detector, categories_for_packs, detectors_for_categories, mask_secrets, normalize_packs
 from .detectors_ast import detect_worm_shape, is_worm_shape_target
 from .detectors_fuzzy import FingerprintHit, load_corpus, match_fingerprints
 from .detectors_splittoken import SplitTokenMatch, collect_fragments, find_split_tokens
 from .fingerprints import finding_fingerprint
 from .models import Evidence, Finding, build_coverage, confidence_for_severity
-from .privacy_filter import scrub_snippet as pii_scrub_snippet
-from .redaction import new_run_salt, redact_snippet, redact_url, redact_value
+from .redaction import new_run_salt, redact_url, redact_value
 from .reporting import build_report
 from .sourcemaps import (
     reconstruct_originals,
@@ -47,6 +46,7 @@ MAX_OPT_IN_DIRECTORIES = 5000
 SKIP_DIRS = {
     ".git",
     ".hg",
+    ".keyleak",
     ".mypy_cache",
     ".pytest_cache",
     ".ruff_cache",
@@ -371,7 +371,7 @@ def _worm_shape_finding(match, *, run_salt: Optional[bytes] = None) -> Finding:
     )
     evidence = Evidence(
         source=match.source,
-        snippet=match.excerpt_window[:600],
+        snippet=summary[:600],
         line=match.env_read_line,
         redacted_value=summary[:200],
     )
@@ -483,13 +483,12 @@ def scan_text(
                 continue
             line += content.count("\n", line_offset, match.start())
             line_offset = match.start()
-            snippet = _snippet_for(content, match.start(), match.end())
             # Q.6 + Q.9 — AIza referrer-restricted keys: Google's Firebase /
             # Maps / Analytics keys are designed to live in client code.
             # Downgrade severity if ANY client-side marker (firebaseConfig,
             # gapi, googleapis Maps, gtag, fbq) appears in the *same file* —
-            # not just the ±80-char snippet (markers usually live elsewhere
-            # in the file).
+            # not just near the match (markers usually live elsewhere in
+            # the file).
             public_cache_key = (detector.id, raw_value)
             if public_cache_key not in public_keys:
                 public_keys[public_cache_key] = _public_by_design_key(detector.id, raw_value, content)
@@ -521,8 +520,8 @@ def scan_text(
                 continue
             seen.add(key)
             if byte_offset_base is None:
-                redacted_snippet = redact_snippet(snippet, raw_value, run_salt=run_salt)
-                redacted_snippet = pii_scrub_snippet(redacted_snippet, redacted_value)
+                name = _assigned_name(content, token_start)
+                redacted_snippet = f"{name} = {redacted_value}" if name else redacted_value
             else:
                 redacted_snippet = ""
             evidence = Evidence(
@@ -830,15 +829,19 @@ def _effective_includes(includes: Sequence[str], packs: Tuple[str, ...]) -> Tupl
     return tuple(sorted(requested))
 
 
-def _snippet_for(content: str, start: int, end: int, radius: int = 80) -> str:
-    snippet_start = max(0, start - radius)
-    snippet_end = min(len(content), end + radius)
-    snippet = content[snippet_start:snippet_end].replace("\n", " ")
-    if snippet_start > 0:
-        snippet = "..." + snippet
-    if snippet_end < len(content):
-        snippet = snippet + "..."
-    return snippet
+_ASSIGNED_NAME = re.compile(r"(?<![\w.-])([A-Za-z_][\w.-]{0,39})[\"'`]?\s{0,4}[:=]\s{0,4}[\"'`]?$")
+
+
+def _assigned_name(content: str, start: int) -> str:
+    """Return the name the value at ``start`` is assigned to.
+
+    Reports quote nothing else from the file: any nearby text can hold a
+    credential that no selected detector recognises.
+    """
+    match = _ASSIGNED_NAME.search(content[max(0, start - 60):start])
+    if not match or mask_secrets(match.group(1)) != match.group(1):
+        return ""
+    return match.group(1)
 
 
 # L.3 — placeholder passwords that show up in `postgres://postgres:postgres@...`

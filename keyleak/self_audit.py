@@ -24,6 +24,7 @@ import subprocess
 from pathlib import Path, PurePosixPath
 from typing import Iterable, List, Optional
 
+from .detectors import mask_secrets
 from .models import Evidence, Finding, ScanReport
 from .reporting import build_report
 
@@ -227,7 +228,7 @@ def _audit_extension_package_json(repo_root: Path) -> List[Finding]:
                 finding_type="npm_lifecycle_script",
                 severity="high",
                 source="extension/package.json",
-                snippet=f'"{hook}": {json.dumps(scripts[hook])}',
+                snippet=f'"{hook}": {mask_secrets(json.dumps(scripts[hook]))}',
                 risk_reason=(
                     f"`scripts.{hook}` runs arbitrary code at install time. This is the "
                     "exfil-on-install vector the worm family uses."

@@ -512,7 +512,8 @@ def finding_from_legacy(raw: Dict[str, Any], detector_prefix: str = "runtime") -
             category = "leak"
     raw_value = raw.get("value") if raw.get("value") is not None else raw.get("match", "")
     redacted_value = redact_value(raw_value)
-    snippet = raw.get("context_lines") or raw.get("context") or raw.get("details") or ""
+    # Page lines can hold credentials no detector recognised, so they stay out.
+    snippet = redacted_value if raw.get("context_lines") else raw.get("context") or raw.get("details") or ""
     detector_id = str(raw.get("detector_id") or f"{detector_prefix}:{finding_type}")
     request_url = redact_url(raw.get("url", ""))
     confidence = (

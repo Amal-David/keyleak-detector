@@ -6,6 +6,20 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Reports no longer quote the text around a finding. In 0.9.0 and earlier,
+  JSON, archive and audit reports masked only the finding's own key, so another
+  key or password nearby could appear in full. `evidence.snippet` now holds the
+  variable name and the redacted value. Review reports you have shared, including
+  JSON that the GitHub Action uploaded, and rotate any key that appears in them.
+
+### Fixed
+
+- Local scans skip `.keyleak/`, and audits add a `.gitignore` to
+  `.keyleak/audits/`, so a scan no longer reports findings in earlier audit
+  output and `git add` does not pick it up.
+
 ## [0.9.0] — 2026-12-25
 
 An accuracy and agent-use release: scans check every text file for keys, report

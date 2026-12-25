@@ -95,6 +95,14 @@ def find_detector(canonical_id: str):
     return None
 
 
+def mask_secrets(text: str) -> str:
+    """Replace every credential the leak pack recognises in ``text``."""
+    for detector in DETECTORS:
+        if detector.pack == "leak":
+            text = detector.compile().sub("[redacted]", text)
+    return text
+
+
 DETECTOR_PACKS = {
     "leak": "Secrets, exposed config, source maps, and browser-visible leak signals.",
     "appsec": "SQL injection, XSS, and auth-bypass leads.",

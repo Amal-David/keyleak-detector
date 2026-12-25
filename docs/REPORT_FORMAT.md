@@ -63,9 +63,11 @@ and `references`. `fingerprint` and `remediation_v2` are present when available.
 | `validation_status: public_by_design` | Client-visible configuration expected to be public; presence alone is not a vulnerability. |
 | `evidence` | Source, redacted value and snippet, optional line or byte location, request metadata, and extraction provenance. |
 
-Scanner findings carry redacted matched values. SARIF deliberately omits
-`evidence.snippet`: a finding's context can contain another credential that was
-not masked by that finding. Locations, request metadata, extraction provenance,
+Scanner findings carry redacted matched values. For a detected credential,
+`evidence.snippet` holds the name it is assigned to and the redacted value,
+never the surrounding text. An install-script finding quotes the script with
+recognised credentials masked. SARIF omits `evidence.snippet` because imported
+reports can contain other context. Locations, request metadata, extraction provenance,
 and supported redaction markers remain available without exporting free-form
 context.
 
