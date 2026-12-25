@@ -122,6 +122,43 @@ class GuardedRequestTests(unittest.TestCase):
         self.assertEqual(sess.calls[0][0], "POST")
         self.assertEqual(sess.calls[1][0], "GET")  # 303 → GET
 
+    def test_redirect_credentials_are_origin_scoped(self):
+        for destination, retain in (
+            ("https://93.184.216.34:443/next", True),
+            ("https://93.184.216.34:8443/next", False),
+            ("http://93.184.216.34/next", False),
+        ):
+            with self.subTest(destination=destination):
+                sess = _FakeSession([_FakeResp(302, {"location": destination}), _FakeResp(200)])
+                captured = []
+                request = sess.request
+
+                def record(method, url, **kwargs):
+                    captured.append(kwargs)
+                    return request(method, url, **kwargs)
+
+                sess.request = record
+                guarded_request("GET", "https://93.184.216.34/start", session=sess,
+                                headers={"x-api-key": "fixture", "Accept": "*/*"},
+                                auth=("fixture", "fixture"), cookies={"fixture": "fixture"})
+                self.assertIn("x-api-key", captured[0]["headers"])
+                self.assertEqual("x-api-key" in captured[1]["headers"], retain)
+                self.assertEqual("auth" in captured[1], retain)
+                self.assertEqual("cookies" in captured[1], retain)
+                self.assertEqual(captured[1]["headers"]["Accept"], "*/*")
+
+    def test_write_is_not_replayed_across_origins(self):
+        sess = _FakeSession([_FakeResp(307, {"location": "https://93.184.216.34:8443/next"})])
+        with self.assertRaises(SSRFBlocked):
+            guarded_request("POST", "https://93.184.216.34/start", session=sess, data="fixture")
+        self.assertEqual(len(sess.calls), 1)
+
+    def test_malformed_redirect_port_is_a_bounded_error(self):
+        sess = _FakeSession([_FakeResp(302, {"location": "https://93.184.216.34:invalid/"})])
+        with self.assertRaisesRegex(SSRFBlocked, "^Invalid redirect URL\\.$"):
+            guarded_request("GET", "https://93.184.216.34/start", session=sess)
+        self.assertEqual(len(sess.calls), 1)
+
     def test_too_many_redirects_raises(self):
         sess = _FakeSession([_FakeResp(302, {"location": "https://93.184.216.34/next"}) for _ in range(10)])
         with self.assertRaises(SSRFBlocked):
