@@ -107,6 +107,10 @@ hostname, and effective port. A redirect across any of those boundaries strips
 the headers, and returning to the original URL does not restore them. This is
 header scoping, not connection-time IP pinning or a general browser sandbox.
 
+The shared HTTP helper used by backend probes also scopes explicit request
+credentials to the full origin when following redirects. It does not replay
+a write method or a request body to a different origin.
+
 ## Chrome Extension
 
 The extension uses powerful browser permissions because it passively observes web traffic in the active browser.
