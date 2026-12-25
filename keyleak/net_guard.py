@@ -67,7 +67,8 @@ def url_block_reason(url: str, *, allow_private: Optional[bool] = None) -> Optio
     """Return a block reason for ``url`` (parses scheme+host, applies the guard)."""
     try:
         parsed = urlparse(url)
-    except Exception:
+        port = parsed.port
+    except ValueError:
         return "unparseable URL"
     # Only http(s) may egress. Without this, a redirect Location like
     # ``gopher://host:6379/`` or ``ftp://host/`` would pass a host-only guard and
@@ -77,7 +78,15 @@ def url_block_reason(url: str, *, allow_private: Optional[bool] = None) -> Optio
         return f"Refusing non-http(s) scheme {parsed.scheme!r}."
     if not parsed.hostname:
         return "URL has no host"
+    if port == 0:
+        return "URL has an invalid port"
     return scan_target_block_reason(parsed.hostname, allow_private=allow_private)
+
+
+def _http_origin(url: str) -> tuple[str, Optional[str], int]:
+    parsed = urlparse(url)
+    port = parsed.port
+    return parsed.scheme, parsed.hostname, port if port is not None else (443 if parsed.scheme == "https" else 80)
 
 
 def guarded_request(
@@ -121,19 +130,31 @@ def guarded_request(
             raise SSRFBlocked(reason)
         resp = sess.request(current_method, current, allow_redirects=False, **req_kwargs)
         if follow_redirects and resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
-            nxt = urljoin(current, resp.headers["location"])
-            # On a cross-host redirect, strip credential-bearing headers so we
-            # never forward an auth token / cookie / api key to a different host.
-            if (urlparse(current).hostname or "").lower() != (urlparse(nxt).hostname or "").lower():
+            try:
+                nxt = urljoin(current, resp.headers["location"])
+                same_origin = _http_origin(current) == _http_origin(nxt)
+            except ValueError:
+                raise SSRFBlocked("Invalid redirect URL.") from None
+            # Credentials for one origin are not valid for a different port or
+            # protocol, even when the hostname stays the same.
+            if not same_origin:
                 hdrs = {k: v for k, v in (req_kwargs.get("headers") or {}).items()
                         if k.lower() not in _CRED_HEADERS}
                 req_kwargs["headers"] = hdrs
+                req_kwargs.pop("auth", None)
+                req_kwargs.pop("cookies", None)
             # HTTP semantics: 303 (and 301/302 for a non-idempotent verb) become a
             # bodyless GET; 307/308 preserve method+body.
             if resp.status_code == 303 or (resp.status_code in (301, 302) and current_method not in ("GET", "HEAD")):
                 current_method = "GET"
                 req_kwargs.pop("data", None)
                 req_kwargs.pop("json", None)
+                req_kwargs.pop("files", None)
+            if not same_origin and (
+                current_method not in ("GET", "HEAD", "OPTIONS")
+                or any(req_kwargs.get(key) is not None for key in ("data", "json", "files"))
+            ):
+                raise SSRFBlocked("Refusing to replay a request with a body or write method across origins.")
             current = nxt
             continue
         return resp
