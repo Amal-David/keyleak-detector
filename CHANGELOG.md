@@ -13,6 +13,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
   key or password nearby could appear in full. `evidence.snippet` now holds the
   variable name and the redacted value. Review reports you have shared, including
   JSON that the GitHub Action uploaded, and rotate any key that appears in them.
+  Commands that read an older report mask the keys they recognise in it.
 
 ### Fixed
 

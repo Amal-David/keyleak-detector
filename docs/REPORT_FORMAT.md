@@ -65,8 +65,8 @@ and `references`. `fingerprint` and `remediation_v2` are present when available.
 
 Scanner findings carry redacted matched values. For a detected credential,
 `evidence.snippet` holds the name it is assigned to and the redacted value,
-never the surrounding text. An install-script finding quotes the script with
-recognised credentials masked. SARIF omits `evidence.snippet` because imported
+never the surrounding text. An install-script finding names the script
+without quoting it. SARIF omits `evidence.snippet` because imported
 reports can contain other context. Locations, request metadata, extraction provenance,
 and supported redaction markers remain available without exporting free-form
 context.

@@ -174,9 +174,12 @@ class Evidence:
     @classmethod
     def from_dict(cls, payload: Dict[str, Any]) -> "Evidence":
         """Restore legacy evidence or binary spans without requiring optional extraction fields."""
+        from .detectors import mask_secrets  # detectors imports this module
+
         return cls(
             source=str(payload.get("source") or ""),
-            snippet=str(payload.get("snippet") or ""),
+            # Reports from 0.9.0 and earlier can quote a neighbouring key in full.
+            snippet=mask_secrets(str(payload.get("snippet") or "")),
             line=payload.get("line"),
             request_url=str(payload.get("request_url") or ""),
             response_status=payload.get("response_status"),

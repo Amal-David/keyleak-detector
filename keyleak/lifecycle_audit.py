@@ -23,7 +23,6 @@ import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .detectors import mask_secrets
 from .models import Evidence, Finding
 
 LIFECYCLE_HOOKS = ("preinstall", "install", "postinstall", "prepare", "prepublish", "prepublishOnly")
@@ -148,7 +147,8 @@ def _scan_scripts(manifest: Path, data: Dict, *, is_root: bool) -> List[Finding]
                         source=str(manifest),
                         evidence=Evidence(
                             source=str(manifest),
-                            snippet=f'"{hook}": {mask_secrets(_sanitize_spec(cmd))[:200]}',
+                            # The script itself can hold a password that no detector recognises.
+                            snippet=f'scripts.{hook}',
                             redacted_value=f"{pkg}:{hook}",
                         ),
                         risk_reason=(
