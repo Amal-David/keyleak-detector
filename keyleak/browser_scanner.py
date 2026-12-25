@@ -974,7 +974,7 @@ def run_browser_scan(
         page.set_default_timeout(scan_budget_seconds * 1000)
         cdp_capture = _start_cdp_capture(context, page, url, run_salt)
         try:
-            response = page.goto(url, wait_until="load")
+            response = page.goto(url, wait_until="domcontentloaded")
         except Exception as exc:
             if transport_state["first_failure"]:
                 raise RuntimeError(f"could not open {redact_url(url)}: {transport_state['first_failure']}.") from exc
@@ -1016,7 +1016,8 @@ def run_browser_scan(
             if browser_request_block_reason(map_url, bounded_guard):
                 raise SSRFBlocked("Source map address is not allowed.")
             with fetch_browser_request("GET", map_url, proxies=requests_proxies(proxy), timeout=min(15, remaining), stream=True) as reply:
-                if reply.status_code in (404, 410):
+                # Single-page hosts answer an unknown path with their HTML page.
+                if reply.status_code in (404, 410) or "text/html" in reply.headers.get("Content-Type", ""):
                     return None  # Named by the script but not published.
                 if reply.status_code != 200:
                     raise ValueError("source map request was not successful")
@@ -1078,7 +1079,7 @@ def run_browser_scan(
     if unread_maps:
         coverage_reasons.append(f"Did not read {unread_maps} source map(s) that the page's scripts name.")
     if not network_settled:
-        coverage_reasons.append("The page kept making requests, so the scan covers only what had loaded when it stopped waiting.")
+        coverage_reasons.append("The page was still loading or making requests, so the scan covers only what had loaded when it stopped waiting.")
     page_loaded = response is None or response.ok
     if not page_loaded:
         coverage_reasons.append(f"The page answered HTTP {response.status}, so the application itself was not scanned.")

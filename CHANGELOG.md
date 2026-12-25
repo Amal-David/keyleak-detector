@@ -30,6 +30,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 - Text output gives the line number and first fix step for each finding, and the
   HTML report says where each one was found.
+- The GitHub Action log lists each scan's findings with file, line and fix.
 - `docker-compose.yml` and `compose.yml` are checked like any other config. The
   `compose.dev.*` and `compose.test.*` files keep the quieter treatment.
 - `self-audit` rates an action pinned to a tag medium, as `local` does. The
@@ -39,9 +40,12 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 - An AWS secret key on the line after its access key ID is found when its name
   does not mention AWS, as in a Terraform provider block.
-- `browser-scan` scans a page that never stops making requests and marks the
-  coverage incomplete; it used to time out without a report. A dead port, an
+- `browser-scan` scans a page that never finishes loading or never stops making
+  requests, and marks the coverage incomplete; it used to time out without a
+  report. A dead port, an
   untrusted certificate and a timeout each get their own message.
+- A key with a custom name in an indented `mcpServers` config is found; it was
+  found only when the JSON was on one line.
 - `keyleak audit` can pass on a clean repository, and a Firebase, Appwrite or
   PocketBase app no longer fails only because KeyLeak has no database audit for
   that provider.

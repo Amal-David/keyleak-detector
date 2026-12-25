@@ -700,7 +700,7 @@ export const DETECTOR_INFO = {
     "id": "jwt_token",
     "pack": "leak",
     "references": [],
-    "remediation": "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
+    "remediation": "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims. Rotate a Supabase service_role key at once: it lasts for years and bypasses row-level security.",
     "severity": "medium",
     "validation_status": "validated"
   },

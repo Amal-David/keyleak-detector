@@ -191,8 +191,9 @@ def plan_audit(options: AuditOptions) -> Dict[str, Any]:
     elif target_type == "domain":
         phases.append(_runtime_phase_for_domain(normalized))
 
-    if normalized.depth == "exploit-validation":
-        phases.append(_authz_phase(normalized, target_type))
+    # Files have no users to compare, so only a live target gets this phase.
+    if normalized.depth == "exploit-validation" and target_type in NETWORK_TARGET_TYPES:
+        phases.append(_authz_phase())
 
     phases.append({
         "id": "triage",
@@ -326,8 +327,8 @@ def run_audit(options: AuditOptions) -> ScanReport:
                 "runtime scan failed; no runtime evidence was collected",
             )
 
-    if normalized.depth == "exploit-validation":
-        _run_authz_phase(normalized, target_type, plan, audit_coverage, skipped_phases)
+    if normalized.depth == "exploit-validation" and target_type in NETWORK_TARGET_TYPES:
+        _run_authz_phase(plan, audit_coverage, skipped_phases)
 
     next_probes = _next_probes(normalized, target_type, skipped_phases)
     _complete_phase(
@@ -551,15 +552,7 @@ def _runtime_phase_for_domain(options: AuditOptions) -> Dict[str, Any]:
     }
 
 
-def _authz_phase(options: AuditOptions, target_type: str) -> Dict[str, Any]:
-    if target_type not in NETWORK_TARGET_TYPES:
-        return {
-            "id": "access_control_two_user",
-            "title": "Two-user access-control comparison",
-            "status": "skipped",
-            "reason": "target has no live URL coverage",
-            "network": False,
-        }
+def _authz_phase() -> Dict[str, Any]:
     return {
         "id": "access_control_two_user",
         "title": "Two-user access-control comparison",
@@ -811,15 +804,10 @@ def _run_runtime_phase(
 
 
 def _run_authz_phase(
-    options: AuditOptions,
-    target_type: str,
     plan: Dict[str, Any],
     coverage: Dict[str, Any],
     skipped_phases: List[Dict[str, str]],
 ) -> None:
-    if target_type not in NETWORK_TARGET_TYPES:
-        _skip_phase(plan, "access_control_two_user", coverage, skipped_phases, "target has no live URL coverage")
-        return
     _skip_phase(
         plan,
         "access_control_two_user",

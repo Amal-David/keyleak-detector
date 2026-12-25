@@ -669,7 +669,7 @@ def report_to_text(report: ScanReport) -> str:
         if fix:
             lines.append(f"  Fix: {fix}")
     if len(payload["findings"]) > 10:
-        lines.append(f"... {len(payload['findings']) - 10} more findings")
+        lines.append(f"... {len(payload['findings']) - 10} more findings; --markdown or --json lists them all")
     return "\n".join(lines)
 
 

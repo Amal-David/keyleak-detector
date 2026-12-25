@@ -19,6 +19,7 @@ from keyleak.audit import AuditOptions, run_audit
 from keyleak.cli import main
 from keyleak.diff import diff_reports
 from keyleak.models import Evidence, Finding, ScanReport, build_coverage
+from keyleak.sourcemaps import find_sourcemap_url
 from tests.test_detection_accuracy import KEYS, _chars, _write
 
 
@@ -104,7 +105,7 @@ class CoverageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as out:
             _write(root, "a.py", "print(1)\n")
             _write(root, ".github/workflows/ci.yml", "on: push\njobs: {}\n")
-            report = run_audit(AuditOptions(target=root, intent="ship", out_dir=out))
+            report = run_audit(AuditOptions(target=root, intent="security-audit", out_dir=out))
         phase = next(p for p in report.extra["audit_coverage"]["phases"] if p["id"] == "self_audit")
         self.assertEqual((phase["status"], phase["skipped_checks"]), ("completed", ["poetry_lock_drift_external_command"]))
         self.assertEqual(report.coverage_status, "complete")
@@ -158,6 +159,30 @@ class ConfigFileTests(unittest.TestCase):
             lines = {f["type"]: f["evidence"]["line"] for f in json.loads(_run("local", root, "--json")[1])["findings"]}
         self.assertEqual((lines.get("aws_access_key"), lines.get("aws_secret_key")), (2, 3))
 
+    def test_a_supabase_admin_key_in_docs_is_not_hidden(self):
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "docs/deploy.md", f'KEY={_supabase_jwt("service_role")}\nPUBLIC={_supabase_jwt("anon")}\n')
+            findings = json.loads(_run("local", root, "--json")[1])["findings"]
+        self.assertEqual([(f["severity"], f["evidence"]["line"]) for f in findings], [("medium", 1)])
+
+    def test_an_indented_mcp_config(self):
+        config = {"mcpServers": {"crm": {"command": "npx", "env": {"REGION": "eu", "ACME_API_KEY": _chars(32)}}}}
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, ".mcp.json", json.dumps(config, indent=2))
+            self.assertEqual(_run("local", root)[0], 2)
+            config["mcpServers"]["crm"]["env"]["ACME_API_KEY"] = "${ACME_API_KEY}"
+            _write(root, ".mcp.json", json.dumps(config, indent=2))
+            self.assertEqual(_run("local", root)[0], 0)
+
+    def test_long_whitespace_does_not_stall_a_scan(self):
+        gap = " " * 20_000 + "x"
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "a.txt", f'{KEYS["aws_access_key"]}{gap}\n//# sourceMappingURL=a.js.map{gap}\n')
+            started = time.monotonic()
+            _run("local", root)
+        find_sourcemap_url(f"//# sourceMappingURL=a.js.map{gap}")
+        self.assertLess(time.monotonic() - started, 20)
+
     def test_compose_files_are_checked_like_any_config(self):
         with tempfile.TemporaryDirectory() as root:
             _write(root, "docker-compose.yml", f'services:\n  api:\n    environment:\n      TOKEN: {KEYS["github_pat"]}\n')
@@ -181,9 +206,15 @@ class _Site(http.server.BaseHTTPRequestHandler):
             "/slowmap": ("text/html", "<script src=/slow.js></script>"),
             "/slow.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=slow.js.map"),
             "/slow.js.map": ("application/json", " " * 400),
+            "/spa": ("text/html", "<script src=/spa.js></script>"),
+            "/spa.js": ("text/javascript", "var a=1;\n//# sourceMappingURL=spa.js.map"),
+            "/spa.js.map": ("text/html", "<div id=app></div>"),
+            "/hang": ("text/html", f'<script>var t="{self.INLINE_KEY}"</script><img src=/never.png>'),
             "/poll": ("text/html", f'<script>var t="{self.INLINE_KEY}";setInterval(()=>fetch("/ping"),100)</script>'),
             "/ping": ("text/plain", "ok"),
         }
+        if self.path == "/never.png":
+            time.sleep(12)
         kind, body = pages.get(self.path, ("text/plain", ""))
         self.send_response(200 if self.path in pages else 404)
         self.send_header("Content-Type", kind)
@@ -234,7 +265,9 @@ class LivePageTests(unittest.TestCase):
         self.assertIn(f"Source map: {self.base}/app.js.map#src/api.ts", [f["source"] for f in report["findings"] if f["type"] == "github_pat"])
 
     def test_a_source_map_that_is_not_published_is_not_a_gap(self):
-        self.assertEqual(self._scan("/nomap")[1]["coverage_status"], "complete")
+        for page in ("/nomap", "/spa"):
+            with self.subTest(page=page):
+                self.assertEqual(self._scan(page)[1]["coverage_status"], "complete")
 
     def test_a_source_map_that_trickles_in_does_not_hold_up_the_scan(self):
         with mock.patch("keyleak.browser_scanner.SOURCE_MAP_SECONDS", 2):
@@ -244,9 +277,11 @@ class LivePageTests(unittest.TestCase):
         self.assertEqual(report["coverage_status"], "incomplete")
 
     def test_a_page_that_never_goes_quiet_is_scanned_and_marked_incomplete(self):
-        _code, report = self._scan("/poll", budget="5")
-        self.assertIn("github_pat", [f["type"] for f in report["findings"]])
-        self.assertEqual(report["coverage_status"], "incomplete")
+        for page in ("/poll", "/hang"):
+            with self.subTest(page=page):
+                report = self._scan(page, budget="5")[1]
+                self.assertIn("github_pat", [f["type"] for f in report["findings"]])
+                self.assertEqual(report["coverage_status"], "incomplete")
 
     def test_a_dead_port_is_named_as_such(self):
         with socket.socket() as unused:

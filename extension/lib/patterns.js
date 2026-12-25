@@ -704,7 +704,7 @@ const PATTERN_DEFINITIONS = [
     "pattern": "\\beyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\b",
     "provider_token": false,
     "references": [],
-    "remediation": "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
+    "remediation": "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims. Rotate a Supabase service_role key at once: it lasts for years and bypasses row-level security.",
     "severity": "medium",
     "validation_status": "validated"
   },

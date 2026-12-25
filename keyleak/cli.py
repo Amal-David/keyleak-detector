@@ -572,14 +572,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     explain = subparsers.add_parser(
         "explain",
-        help="Print the structured Remediation card for a detector (Wave 1.6 contract).",
+        help="Print the structured Remediation card for a detector.",
     )
     explain.add_argument("detector_id", help="canonical id, e.g. leak.openai_api_key")
     explain.add_argument("--json", action="store_true", help="Emit the card as JSON.")
 
     diff_cmd = subparsers.add_parser(
         "diff",
-        help="Surface findings new in <current> relative to <baseline>. (Wave 3.3)",
+        help="Surface findings new in <current> relative to <baseline>.",
     )
     diff_cmd.add_argument("baseline_report", help="Path to baseline JSON or SARIF report.")
     diff_cmd.add_argument("current_report", help="Path to current JSON or SARIF report.")
@@ -590,7 +590,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     feed = subparsers.add_parser(
         "feed",
-        help="Manage the signed IOC feed (Wave 3.2).",
+        help="Manage the signed IOC feed.",
     )
     feed_sub = feed.add_subparsers(dest="feed_command")
     feed_sync = feed_sub.add_parser("sync", help="Pull OSV.dev MAL- advisories and emit a signed manifest.")
@@ -599,7 +599,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     archive = subparsers.add_parser(
         "archive",
-        help="Scan a deployment archive (tar/zip/dir) and emit a chain-of-custody envelope (Wave 3.1).",
+        help="Scan a deployment archive (tar/zip/dir) and emit a chain-of-custody envelope.",
     )
     archive.add_argument("archive", help="Path to a .tar.gz / .zip / directory.")
     archive.add_argument("--as-of", default="", help="Optional deploy timestamp to embed in the envelope.")
@@ -612,7 +612,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     watch_cmd = subparsers.add_parser(
         "watch",
-        help="Debounced incremental scan on file save; emits SARIF for VS Code (Wave 3.8).",
+        help="Debounced incremental scan on file save; emits SARIF for VS Code.",
     )
     watch_cmd.add_argument("path", nargs="?", default=".")
     watch_cmd.add_argument("--out", default="", help="Path to SARIF output; default .keyleak/findings.sarif.")
@@ -656,7 +656,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     browser_scan = subparsers.add_parser(
         "browser-scan",
-        help="Headless Playwright runner that injects the analyzer and scans live SPAs (Wave 2.4).",
+        help="Headless Playwright runner that injects the analyzer and scans live SPAs.",
     )
     browser_scan.add_argument("url")
     browser_scan.add_argument("--auth-state", default="", help="Path to Playwright storageState.json for authenticated scans.")

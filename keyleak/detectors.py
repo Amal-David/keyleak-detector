@@ -435,7 +435,7 @@ DETECTORS = [
         r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b",
         "medium",
         "JWT found in browser-visible content.",
-        "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims.",
+        "Confirm the token is short-lived, not logged or embedded, and does not expose sensitive claims. Rotate a Supabase service_role key at once: it lasts for years and bypasses row-level security.",
         ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         attack_scenario="A leaked JWT impersonates its subject until expiry. Even without the signing key, the base64 payload usually reveals role, tenant, and internal IDs that accelerate attacks against the rest of the system.",
         case_sensitive=True,
@@ -474,7 +474,7 @@ DETECTORS = [
     ),
     Detector(
         "mcp_config_secret",
-        r"(?:mcp|modelcontextprotocol|tool|server).{0,80}(?:api[_-]?key|token|secret|password)[\"'\s:=]+[\"']?([A-Za-z0-9_\-./+=]{20,})",
+        r"(?:(?:mcp|modelcontextprotocol|tool|server).{0,80}(?:api[_-]?key|token|secret|password)[\"'\s:=]+[\"']?|\"mcpServers\"[\s\S]{0,4000}?(?:api[_-]?key|token|secret|password)\"\s*:\s*\")([A-Za-z0-9_\-./+=]{20,})",
         "high",
         "MCP or agent tool credential exposed.",
         "Move agent/tool credentials to local secret storage and review connected tool permissions.",

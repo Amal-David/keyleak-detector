@@ -191,7 +191,8 @@ def apply_suppressions(
         for finding in findings:
             if not _in_default_path(finding, root):
                 visible.append(finding)
-            elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS:
+            # Only a Supabase service_role key makes a JWT critical.
+            elif finding.detector_id not in PROVIDER_TOKEN_DETECTORS and (finding.type, finding.severity) != ("jwt_token", "critical"):
                 hidden[finding.severity] += 1
             elif finding.severity in {"critical", "high"}:
                 visible.append(replace(finding, severity="medium", risk_reason=(
