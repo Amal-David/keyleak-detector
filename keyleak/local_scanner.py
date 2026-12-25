@@ -843,9 +843,16 @@ def _assigned_name(content: str, start: int) -> str:
     Reports quote nothing else from the file: any nearby text can hold a
     credential that no selected detector recognises.
     """
-    match = _ASSIGNED_NAME.search(content[max(0, start - 60):start])
-    name = match and (match["quoted"] or match["bare"])
-    return name if name and redact_secrets(name) == name else ""
+    line = content[content.rfind("\n", 0, start) + 1:start]
+    match = _ASSIGNED_NAME.search(line, max(0, len(line) - 60))
+    if not match:
+        return ""
+    # Inside an open string the "name" can be half of a login.
+    before = line[:match.start()]
+    if "\\" in before or any(before.count(quote) % 2 for quote in "\"'`"):
+        return ""
+    name = match["quoted"] or match["bare"]
+    return name if redact_secrets(name) == name else ""
 
 
 # L.3 — placeholder passwords that show up in `postgres://postgres:postgres@...`
