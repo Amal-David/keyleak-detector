@@ -40,6 +40,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if getattr(args, "provider_formats", False):
+        from .detectors import require_provider_formats
+
+        try:
+            require_provider_formats()
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+
+    if getattr(args, "context_model", False):
+        from .context_model import weights
+
+        try:
+            weights()
+        except (OSError, ValueError):
+            print("The bundled context model is missing or unreadable.", file=sys.stderr)
+            return 1
+
     if args.command == "audit" and any(
         getattr(args, name, "")
         for name in ("bearer", "cookie", "bearer_b", "cookie_b")
@@ -116,12 +134,39 @@ def main(argv: Optional[List[str]] = None) -> int:
         install_socket_block()
         print_egress_banner()
 
-    if proxy and args.command != "database-audit":
+    if args.command == "guard":
+        from .guard import guard_stream
+
+        try:
+            return guard_stream(sys.stdin.buffer, sys.stdout, context_model=args.context_model,
+                                provider_formats=args.provider_formats, fail_on=args.fail_on)
+        except OSError:
+            print("Guard input or output failed. Coverage is incomplete.", file=sys.stderr)
+            return 1
+
+    if proxy and args.command not in {"database-audit", "inspect"}:
         try:
             preflight(proxy)
         except ProxyError as exc:
             print(str(exc), file=sys.stderr)
             return 1
+
+    if args.command == "inspect":
+        from .archive_scanner import ArchiveScanError
+        from .inspect import InspectionError, inspect_artifact
+
+        try:
+            report = inspect_artifact(args.target, authorized=args.authorized, offline=offline, proxy=proxy, fail_on=args.fail_on,
+                                      context_model=args.context_model, provider_formats=args.provider_formats)
+        except InspectionError as exc:
+            print(f"Inspection failed: {exc}", file=sys.stderr)
+            return 1
+        except (ArchiveScanError, OSError, ValueError, RecursionError):
+            print("Inspection failed: invalid or unreadable input.", file=sys.stderr)
+            return 1
+        # Test and example files in a shipped package are distributed to users too.
+        args.no_default_suppressions = True
+        return _emit_report(report, args)
 
     if args.command == "database-audit":
         from importlib.resources import files
@@ -150,6 +195,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.command == "local":
         try:
             packs = normalize_packs(_split_optional_csv(args.packs), profile=args.launch_profile)
+            if args.context_model and "leak" not in packs:
+                raise ValueError("--context-model requires the leak pack")
+            if args.provider_formats and "leak" not in packs:
+                raise ValueError("--provider-formats requires the leak pack")
         except ValueError as exc:
             print(str(exc), file=sys.stderr)
             return 1
@@ -158,7 +207,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         report = scan_path(
             args.path, includes=_split_includes(args.include), profile=args.launch_profile,
             packs=packs, scan_node_modules=args.scan_node_modules, scan_dist=args.scan_dist,
-            scan_binaries=args.scan_binaries,
+            scan_binaries=args.scan_binaries, context_model=args.context_model, provider_formats=args.provider_formats,
         )
         return _emit_report(report, args)
 
@@ -595,6 +644,22 @@ def build_parser() -> argparse.ArgumentParser:
     feed_sync = feed_sub.add_parser("sync", help="Pull OSV.dev MAL- advisories and emit a signed manifest.")
     feed_sync.add_argument("--ecosystem", default="npm", help="OSV ecosystem to query (npm, PyPI, Maven, ...).")
     feed_sync.add_argument("--out", default="", help="Write the manifest here. Default: keyleak/data/ioc_feed.json.")
+
+    guard = subparsers.add_parser("guard", help="Read UTF-8 lines from stdin and emit local JSONL alerts without input text.")
+    guard.add_argument("--fail-on", default="high", choices=["low", "medium", "high", "critical"],
+                       help="Exit 2 at EOF on this severity or higher, or on incomplete coverage.")
+
+    inspect = subparsers.add_parser("inspect", help="Statically check local files, release packages or an authorized npm release.")
+    inspect.add_argument("target", help="Local file, folder, archive (including APK, wheel or JAR) or npm:[@scope/]name[@version].")
+    inspect.add_argument("--authorized", action="store_true", help="Confirm permission to inspect an npm release.")
+    for command in (local, inspect, guard):
+        command.add_argument("--context-model", action="store_true",
+                             help="Also flag possible credentials in text with the bundled offline classifier.")
+        command.add_argument("--provider-formats", action="store_true",
+                             help="Use Redact Secret's local format checks (formats extra). With --context-model, "
+                                  "limit model leads to passwords, phrases and short authentication codes.")
+    inspect.add_argument("--fail-on", default="high", choices=["low", "medium", "high", "critical"])
+    _add_format_flags(inspect)
 
     archive = subparsers.add_parser(
         "archive",

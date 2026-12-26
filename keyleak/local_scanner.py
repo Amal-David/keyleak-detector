@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import math
 import hashlib
 import os
 import re
 import stat
+from dataclasses import replace
 from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from .baas_validator import _decode_jwt_claims
-from .detectors import Detector, categories_for_packs, detectors_for_categories, redact_secrets, normalize_packs
+from .detectors import (
+    CONTEXT_CREDENTIAL, PROVIDER_FORMAT, REQUIRED_LITERALS, Detector, categories_for_packs,
+    detectors_for_categories, normalize_packs, redact_secrets, require_provider_formats, shannon_entropy,
+)
 from .detectors_ast import detect_worm_shape, is_worm_shape_target
 from .detectors_fuzzy import FingerprintHit, load_corpus, match_fingerprints
 from .detectors_splittoken import SplitTokenMatch, collect_fragments, find_split_tokens
@@ -89,18 +92,29 @@ def scan_path(
     scan_node_modules: bool = False,
     scan_dist: bool = False,
     scan_binaries: bool = False,
+    context_model: bool = False,
+    provider_formats: bool = False,
     binary_source_prefix: Optional[str] = None,
     _binary_budget: Optional[dict] = None,
     _expanded_archives: Sequence[Path] = (),
+    _packaged: bool = False,
 ):
     """Scan selected local files and retain replay options, byte identities, and coverage gaps."""
     requested_target = Path(path).expanduser()
     if requested_target.is_symlink():
         raise ValueError("scan target must not be a symlink")
     target = requested_target.resolve()
+    if _packaged:
+        scan_dist = scan_node_modules = True
     _expanded_archives = {path.resolve() for path in _expanded_archives}
     findings: List[Finding] = []
     active_packs = normalize_packs(packs, profile=profile)
+    if context_model and "leak" not in active_packs:
+        raise ValueError("The context model requires the leak pack")
+    if provider_formats:
+        if "leak" not in active_packs:
+            raise ValueError("Provider formats require the leak pack")
+        require_provider_formats()
     active_includes = _effective_includes(includes, active_packs)
     if run_salt is None:
         run_salt = new_run_salt()
@@ -132,6 +146,7 @@ def scan_path(
         coverage=coverage_state, target_is_file=target_is_file,
         inventory=inventory,
         expanded_archives=_expanded_archives,
+        packaged=_packaged,
     ):
         if file_path == catalog_path:
             continue
@@ -170,9 +185,14 @@ def scan_path(
                 continue
         serialization = "serialization" in categories and "leak" in active_packs
         serialization_files += int(serialization)
+        detectors = detectors_for_categories(categories, active_packs)
+        if provider_formats:
+            detectors.append(PROVIDER_FORMAT)
+        if context_model:
+            detectors.append(CONTEXT_CREDENTIAL)
         findings.extend(
             scan_file(
-                file_path, detectors_for_categories(categories, active_packs),
+                file_path, detectors,
                 run_salt=run_salt, coverage=coverage_state, scan_root=scan_root,
                 source=source, artifact_metadata=artifact, serialization=serialization,
             )
@@ -200,7 +220,12 @@ def scan_path(
         # audit_node_dependencies walks for node_modules anywhere under target
         # (incl. nested monorepo packages/*/node_modules) and no-ops if none.
         from .lifecycle_audit import audit_node_dependencies
-        findings.extend(audit_node_dependencies(str(target)))
+        for item in audit_node_dependencies(str(target)):
+            if binary_source_prefix:
+                relative = Path(item.source).relative_to(target).as_posix()
+                source = f"{binary_source_prefix}!/{relative}"
+                item = replace(item, source=source, evidence=replace(item.evidence, source=source), id="")
+            findings.append(item)
 
     database_audits = []
     if catalog_path is not None and (catalog_path.exists() or catalog_path.is_symlink()):
@@ -226,9 +251,19 @@ def scan_path(
 
     options = {"include": list(active_includes), "launch_profile": profile, "packs": list(active_packs),
                "scan_node_modules": scan_node_modules, "scan_dist": scan_dist, "scan_binaries": scan_binaries}
+    if context_model:
+        options["context_model"] = "egemma-gbt-v2"
+    if provider_formats:
+        options["provider_formats"] = "redact-secret==0.1.0b15"
+        if context_model:
+            options["context_model_scope"] = "passwords, passphrases and short authentication codes"
     report = build_report(str(target), findings, scan_mode="local", profile=profile, packs=active_packs,
                           scan_options=options, database_audits=database_audits)
     scopes = ["local files"]
+    if provider_formats:
+        scopes.append("Redact Secret provider formats on text only")
+    if context_model:
+        scopes.append("local context model on text only")
     if "serialization" in active_includes:
         scopes.append("Python serialization source review (direct same-file uses)")
         if serialization_files == 0:
@@ -316,7 +351,8 @@ def scan_file(
     if artifact_metadata is not None:
         artifact_metadata.update(size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), status="scanned")
     detectors_list = list(detectors)
-    findings = scan_text(content, source, detectors_list, run_salt=run_salt)
+    failures_before = coverage["failed"] if coverage is not None else 0
+    findings = scan_text(content, source, detectors_list, run_salt=run_salt, coverage=coverage)
     if scan_root is not None and _is_convex_source(file_path, scan_root):
         from .convex_audit import audit_convex_source
         findings.extend(audit_convex_source(content, source))
@@ -345,7 +381,7 @@ def scan_file(
         )
         for entry in originals:
             source_id = f"{source}#{entry.source_path}"
-            findings.extend(scan_text(entry.content, source_id, detectors_list, run_salt=run_salt))
+            findings.extend(scan_text(entry.content, source_id, detectors_list, run_salt=run_salt, coverage=coverage))
     # Wave 2.2 — capability-triad worm-shape scan on install scripts and
     # node_modules sources. Independent of the regex pack; pure behavioral.
     if is_worm_shape_target(file_path):
@@ -358,6 +394,8 @@ def scan_file(
             for hit in match_fingerprints(content, corpus):
                 findings.append(_fingerprint_finding(source, hit))
     if coverage is not None:
+        if artifact_metadata is not None and coverage["failed"] > failures_before:
+            artifact_metadata["status"] = "partial"
         coverage["completed"] += 1
     return findings
 
@@ -438,27 +476,59 @@ def scan_text(
     byte_offset_width: int = 1,
     max_findings: Optional[int] = None,
     extraction: Optional[dict] = None,
+    coverage: Optional[dict] = None,
 ) -> List[Finding]:
     """Apply detector gates and redact matches while mapping decoded evidence to its carrier."""
     findings: List[Finding] = []
     seen = set()
     public_keys: dict = {}
+    track_spans = isinstance(detectors, (list, tuple)) and detectors and (
+        detectors[-1] is CONTEXT_CREDENTIAL or detectors[-1] is PROVIDER_FORMAT
+    )
+    rule_spans = []
+    provider_formats = False
     safe_request_url = redact_url(request_url) if request_url else ""
+    # Unicode case-insensitive regexes can match characters that lower() cannot reproduce.
+    folded = content.lower() if len(content) >= 2048 and content.isascii() else None
     for detector in detectors:
         if max_findings is not None and len(findings) >= max_findings:
             break
-        regex = detector.compile()
+        if folded is not None and (literals := REQUIRED_LITERALS.get(id(detector))):
+            if not any(literal in folded for literal in literals):
+                continue
+        if detector is PROVIDER_FORMAT:
+            provider_formats = True
+            engine = require_provider_formats()
+            try:
+                matches = engine.scan(content)
+            except engine.SecretScanError:
+                if coverage is None:
+                    raise ValueError("Provider format scan failed") from None
+                coverage["attempted"] += 1
+                _record_coverage(coverage, "failed", "Provider format scan failed or exceeded its limits")
+                continue
+            existing = set(rule_spans)
+        elif detector is CONTEXT_CREDENTIAL:
+            from .context_model import model_matches
+            matches = model_matches(content, folded, rule_spans, provider_formats=provider_formats)
+        else:
+            matches = detector.compile().finditer(content)
         line = 1
         line_offset = 0
-        for match in regex.finditer(content):
+        for match in matches:
             if max_findings is not None and len(findings) >= max_findings:
                 break
-            raw_value = match.group(detector.capture_group) if detector.capture_group and match.groups() else match.group(1) if match.groups() else match.group(0)
-            token_start = (
-                match.start(detector.capture_group)
-                if detector.capture_group and match.groups()
-                else match.start(1) if match.groups() else match.start()
-            )
+            if detector is PROVIDER_FORMAT:
+                if match.detector in {"generic-token", "bearer-token"} or match.action == "ignore":
+                    continue
+                token_start, token_end = match.start, match.end
+                if (token_start, token_end) in existing:
+                    continue
+                raw_value = content[token_start:token_end]
+            else:
+                group = (detector.capture_group or 1) if match.groups() else 0
+                token_start, token_end = match.span(group)
+                raw_value = match.group(group)
             if _is_placeholder(raw_value, min_length=detector.min_match_length):
                 continue
             # L.3 — database_url placeholder-password gate (skip dev defaults).
@@ -473,7 +543,7 @@ def scan_text(
             # `sk-indigo-twilight-color-1` (Skeleton UI class names) shouldn't
             # trip credential detectors.
             min_entropy = getattr(detector, "min_entropy", None)
-            if min_entropy is not None and _shannon_entropy(raw_value) < min_entropy:
+            if min_entropy is not None and shannon_entropy(raw_value) < min_entropy:
                 continue
             # Q.8 — bearer/secret tokens that literally start with a "public"
             # prefix are by definition public.
@@ -505,6 +575,9 @@ def scan_text(
                 effective_severity, validation_status = detector.severity, detector.validation_status
                 risk_reason, remediation = detector.description, detector.remediation
                 remediation_v2 = detector.get_remediation().to_dict()
+                if detector is PROVIDER_FORMAT:
+                    effective_severity = "high" if match.confidence == "high" else "medium"
+                    risk_reason = f"Redact Secret matched {match.detector}. {risk_reason}"
                 if detector.id == "gemini_api_key" and _looks_like_client_side_aiza(content):
                     effective_severity = "medium"
             redacted_value = redact_value(raw_value, run_salt=run_salt)
@@ -522,7 +595,11 @@ def scan_text(
             if key in seen:
                 continue
             seen.add(key)
-            if byte_offset_base is None:
+            if track_spans and detector is not CONTEXT_CREDENTIAL:
+                rule_spans.append((token_start, token_end))
+            if detector is CONTEXT_CREDENTIAL or detector is PROVIDER_FORMAT:
+                redacted_snippet = redacted_value
+            elif byte_offset_base is None:
                 name = _assigned_name(content, token_start)
                 redacted_snippet = f"{name} = {redacted_value}" if name else redacted_value
             else:
@@ -539,7 +616,7 @@ def scan_text(
             )
             findings.append(
                 Finding(
-                    type=detector.result_type,
+                    type=f"provider_format/{match.detector}" if detector is PROVIDER_FORMAT else detector.result_type,
                     severity=effective_severity,
                     confidence=confidence_for_severity(effective_severity, source),
                     detector_id=detector.canonical_id,
@@ -576,6 +653,7 @@ def _iter_candidate_files(
     scan_binaries: bool = False,
     inventory: dict,
     expanded_archives: Sequence[Path] = (),
+    packaged: bool = False,
 ):
     """Yield policy-selected files, distinguishing unsupported inputs from explicit exclusions."""
     if target_is_file:
@@ -628,6 +706,7 @@ def _iter_candidate_files(
             is_root_dist = len(rel_parts) == 1 and directory == "dist"
             selected_scope = (
                 (directory == "node_modules" and (scan_node_modules or scan_binaries))
+                or (packaged and directory == "dist")
                 or (is_root_dist and (scan_dist or scan_binaries))
                 or (in_node_modules and directory == "dist")
             )
@@ -1097,25 +1176,6 @@ def _public_by_design_key(detector_id: str, raw_value: object, content: str) -> 
     if detector_id in {"jwt_token", "bearer_token"} and _supabase_role(value) == "anon":
         return _SUPABASE_ANON_KEY_TEXT
     return None
-
-
-def _shannon_entropy(value: object) -> float:
-    """Shannon entropy in bits/character.
-
-    Dictionary-word matches like ``sk-indigo-twilight-color-1`` have entropy
-    around 3.0 bits/char. Real OpenAI / AWS / Stripe keys are ~5.0+ bits/char
-    (random alphanumeric). Threshold of 4.0 separates them cleanly.
-    """
-
-    text = str(value or "")
-    if not text:
-        return 0.0
-    counts: dict = {}
-    for ch in text:
-        counts[ch] = counts.get(ch, 0) + 1
-
-    total = len(text)
-    return -sum((c / total) * math.log2(c / total) for c in counts.values())
 
 
 def _is_placeholder(value: object, min_length: int = 8) -> bool:

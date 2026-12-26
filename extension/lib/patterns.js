@@ -555,6 +555,354 @@ const PATTERN_DEFINITIONS = [
       "text"
     ],
     "category": "leak",
+    "description": "Doppler authentication token exposed.",
+    "detector_id": "leak.doppler_token",
+    "finding_type": "doppler_token",
+    "flags": "gm",
+    "id": "doppler_token",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:dp\\.(?:st\\.(?:[a-z0-9_-]{2,35}\\.)?|(?:ct|pt|sa|said|scim|audit)\\.)[A-Za-z0-9]{40,44})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://docs.doppler.com/reference/auth-token-formats"
+    ],
+    "remediation": "Revoke the Doppler token, replace it in the affected workload, and rotate secrets it could read.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "DigitalOcean personal access, OAuth access or refresh token exposed.",
+    "detector_id": "leak.digitalocean_token",
+    "finding_type": "digitalocean_token",
+    "flags": "gm",
+    "id": "digitalocean_token",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:do[por]_v1_[0-9a-f]{64})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://docs.digitalocean.com/release-notes/api/"
+    ],
+    "remediation": "Revoke the token or OAuth grant, review account activity, and issue a replacement with minimal permissions.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "PostHog personal API key exposed.",
+    "detector_id": "leak.posthog_personal_key",
+    "finding_type": "posthog_personal_key",
+    "flags": "gm",
+    "id": "posthog_personal_key",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:phx_[A-Za-z0-9]{42,49})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://posthog.com/docs/api/personal-api-keys"
+    ],
+    "remediation": "Revoke the key in personal settings. Replace it in server-side integrations with a scoped key.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "PostHog secret project key exposed.",
+    "detector_id": "leak.posthog_project_secret",
+    "finding_type": "posthog_project_secret",
+    "flags": "gm",
+    "id": "posthog_project_secret",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:phs_[A-Za-z0-9]{42,49})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://posthog.com/docs/api"
+    ],
+    "remediation": "Rotate the secret project key. Use the public project token for client-side event capture.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "SonarQube user or analysis token exposed.",
+    "detector_id": "leak.sonarqube_token",
+    "finding_type": "sonarqube_token",
+    "flags": "gm",
+    "id": "sonarqube_token",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:sq[uap]_[0-9a-f]{40})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://docs.sonarsource.com/sonarqube-server/user-guide/managing-tokens"
+    ],
+    "remediation": "Revoke the token and update the CI secret. Use a project analysis token when a single project needs scanning.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "RubyGems API key exposed.",
+    "detector_id": "leak.rubygems_api_key",
+    "finding_type": "rubygems_api_key",
+    "flags": "gm",
+    "id": "rubygems_api_key",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:rubygems_[0-9a-f]{48})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://guides.rubygems.org/api-key-scopes/"
+    ],
+    "remediation": "Revoke the key, review recent gem releases, and replace the publishing credential in CI.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Trigger.dev environment secret key or personal access token exposed.",
+    "detector_id": "leak.trigger_dev_secret",
+    "finding_type": "trigger_dev_secret",
+    "flags": "gm",
+    "id": "trigger_dev_secret",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:tr_(?:(?:dev|stg|prod|preview)_(?:[A-Za-z0-9]{20}|(?:sk_)?[A-Za-z0-9]{24})|pat_[1-9a-km-z]{40}))(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://trigger.dev/docs/apikeys"
+    ],
+    "remediation": "Revoke the key or token, review task runs, and update the affected server or deployment environment.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Resend API key exposed.",
+    "detector_id": "leak.resend_api_key",
+    "finding_type": "resend_api_key",
+    "flags": "gm",
+    "id": "resend_api_key",
+    "min_entropy": 3.5,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://resend.com/docs/api-reference/api-keys/create-api-key"
+    ],
+    "remediation": "Revoke the key, review email activity, and use a domain-restricted sending key on the server.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Google OAuth client secret exposed.",
+    "detector_id": "leak.google_oauth_client_secret",
+    "finding_type": "google_oauth_client_secret",
+    "flags": "gm",
+    "id": "google_oauth_client_secret",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:GOCSPX-[A-Za-z0-9_-]{28})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://support.google.com/cloud/answer/15549257"
+    ],
+    "remediation": "Rotate the client secret in Google Cloud and update the server that exchanges authorization codes.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Postman API key exposed.",
+    "detector_id": "leak.postman_api_key",
+    "finding_type": "postman_api_key",
+    "flags": "gm",
+    "id": "postman_api_key",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:PMAK-[A-Fa-f0-9]{24}-[A-Fa-f0-9]{34})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://learning.postman.com/docs/reference/postman-api/authentication/"
+    ],
+    "remediation": "Delete the exposed API key in Postman and update integrations that used it.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Postman collection access key exposed.",
+    "detector_id": "leak.postman_collection_key",
+    "finding_type": "postman_collection_key",
+    "flags": "gm",
+    "id": "postman_collection_key",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:PMAT-[A-Z0-9]{26})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://learning.postman.com/docs/collaborating-in-postman/sharing/sharing-overview/"
+    ],
+    "remediation": "Revoke the collection access key and inspect the shared collection for embedded credentials.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
+    "description": "Neon API key exposed.",
+    "detector_id": "leak.neon_api_key",
+    "finding_type": "neon_api_key",
+    "flags": "gm",
+    "id": "neon_api_key",
+    "min_entropy": 0,
+    "min_match_length": 8,
+    "pack": "leak",
+    "pattern": "(?<![A-Za-z0-9_-])(?:napi_[A-Za-z0-9]{64})(?![A-Za-z0-9_-])",
+    "provider_token": true,
+    "references": [
+      "https://neon.com/docs/changelog/2025-01-31"
+    ],
+    "remediation": "Revoke the key, review affected projects, and replace the key in server-side configuration.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  {
+    "capture_group": 0,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "category": "leak",
     "description": "SendGrid API key exposed.",
     "detector_id": "leak.sendgrid_api_key",
     "finding_type": "sendgrid_api_key",

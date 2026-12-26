@@ -127,8 +127,11 @@ PROVIDER_TOKEN_DETECTORS = frozenset(
         "openai_api_key", "anthropic_api_key", "openrouter_api_key", "gemini_api_key", "huggingface_token",
         "replicate_api_key", "perplexity_api_key", "anyscale_api_key", "groq_api_key", "github_pat",
         "aws_access_key", "aws_secret_key", "firebase_server_key", "stripe_secret_key", "stripe_restricted_key",
+        "doppler_token", "digitalocean_token", "posthog_personal_key", "posthog_project_secret",
+        "sonarqube_token", "rubygems_api_key", "trigger_dev_secret", "resend_api_key",
+        "google_oauth_client_secret", "postman_api_key", "postman_collection_key", "neon_api_key",
         "slack_token", "slack_webhook", "gitlab_token", "npm_token", "sendgrid_api_key", "pypi_upload_token",
-        "supabase_secret_key",
+        "supabase_secret_key", "provider_format",
     )
 )
 

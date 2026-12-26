@@ -13,9 +13,11 @@ from pathlib import Path
 from keyleak.cli import main
 from keyleak.local_scanner import scan_text
 from keyleak.detectors import DETECTORS
+from keyleak.redaction import redact_url
 
 _RANDOM = random.Random(7)
 _ALNUM = string.ascii_letters + string.digits
+_HEX = string.digits + "abcdef"
 
 
 def _chars(length, alphabet=_ALNUM):
@@ -41,6 +43,22 @@ KEYS = {
     "database_url": "postgres" + "://svc:" + _chars(20) + "@db.prod-acme.com:5432/main",
     "http_basic_auth": "https" + "://admin:" + _chars(16) + "@api.prod-acme.com/v1",
 }
+
+PROVIDER_KEYS = {
+    "doppler_token": "dp." + "st.prod-us_1." + _chars(43),
+    "digitalocean_token": "dop" + "_v1_" + _chars(64, _HEX),
+    "posthog_personal_key": "ph" + "x_" + _chars(49),
+    "posthog_project_secret": "ph" + "s_" + _chars(48),
+    "sonarqube_token": "sq" + "u_" + _chars(40, _HEX),
+    "rubygems_api_key": "ruby" + "gems_" + _chars(48, _HEX),
+    "trigger_dev_secret": "tr_" + "prod_sk_" + _chars(24),
+    "resend_api_key": "re_" + _chars(8) + "_" + _chars(24),
+    "google_oauth_client_secret": "GOC" + "SPX-" + _chars(26) + "_-",
+    "postman_api_key": "PM" + "AK-" + _chars(24, _HEX) + "-" + _chars(34, _HEX),
+    "postman_collection_key": "PM" + "AT-" + _chars(26, string.ascii_uppercase + string.digits),
+    "neon_api_key": "na" + "pi_" + _chars(64),
+}
+KEYS.update(PROVIDER_KEYS)
 
 FILES = {
     ".env": "{name}={value}\n",
@@ -138,6 +156,28 @@ def _write(root, relative, text):
 
 
 class RecallTests(unittest.TestCase):
+    def test_provider_variants_redact_urls_and_remain_visible_in_documentation(self):
+        variants = {
+            "doppler_token": ["dp." + role + "." + _chars(40) for role in ("ct", "pt", "st", "sa", "said", "scim", "audit")],
+            "digitalocean_token": ["do" + kind + "_v1_" + _chars(64, _HEX) for kind in "or"],
+            "sonarqube_token": ["sq" + kind + "_" + _chars(40, _HEX) for kind in "ap"],
+            "trigger_dev_secret": ["tr_" + "stg_" + _chars(24), "tr_" + "dev_" + _chars(20),
+                                   "tr_" + "pat_" + _chars(40, "123456789abcdefghijkmnopqrstuvwxyz")],
+            "posthog_personal_key": ["ph" + "x_" + _chars(42)],
+        }
+        cases = [*PROVIDER_KEYS.items(), *((name, value) for name, values in variants.items() for value in values)]
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "docs/setup.md", "\n".join(value for _, value in cases))
+            code, report = _scan(root)
+        self.assertEqual((code, report["verdict"]["status"]), (0, "REVIEW"))
+        self.assertCountEqual([(f["type"], f["evidence"]["line"]) for f in report["findings"]],
+                              [(name, i) for i, (name, _) in enumerate(cases, 1)])
+        rendered = json.dumps(report)
+        for name, value in cases:
+            with self.subTest(detector=name):
+                self.assertFalse(value in rendered)
+                self.assertEqual(redact_url("https://service.invalid/path/" + value), "https://service.invalid/path/[redacted]")
+
     def test_every_key_is_found_in_every_file_type(self):
         for relative, template in FILES.items():
             with self.subTest(file=relative), tempfile.TemporaryDirectory() as root:
@@ -178,6 +218,21 @@ class RecallTests(unittest.TestCase):
 
 
 class FalseAlarmTests(unittest.TestCase):
+    def test_public_identifiers_and_malformed_provider_values_are_not_secrets(self):
+        examples = [
+            "phc_" + _chars(48), "sqb_" + _chars(40, _HEX),
+            "12345-" + _chars(28) + ".apps.googleusercontent.com",
+            "dp.st." + _chars(36, "abcdef") + "." + _chars(43),
+            "dp.pt.prod." + _chars(43), "tr_prod_pk_" + _chars(24),
+            "rubygems_" + _chars(48, "ABCDEF"), "PMAK-" + _chars(24) + "-" + _chars(34),
+        ]
+        for value in PROVIDER_KEYS.values():
+            examples.extend(["x" + value, "-" + value, value + "01234567", value + "_", value.swapcase()])
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "config.txt", "\n".join(examples))
+            code, report = _scan(root)
+        self.assertEqual((code, [f["type"] for f in report["findings"]]), (0, []))
+
     def test_ordinary_code_never_needs_review(self):
         with tempfile.TemporaryDirectory() as root:
             for relative, text in BENIGN.items():

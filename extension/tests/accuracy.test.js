@@ -27,6 +27,34 @@ const scan = (content, { url = APP, source = `External Script #1: ${url}`, ...me
 );
 const alarms = findings => findings.filter(finding => ['critical', 'high', 'medium'].includes(finding.severity));
 
+test('provider credentials survive header filtering and stay masked in reports', () => {
+  const hex = length => random(length, '0123456789abcdef');
+  const values = {
+    doppler_token: 'dp.' + 'st.prod-eu.' + random(44),
+    digitalocean_token: 'doo' + '_v1_' + hex(64),
+    posthog_personal_key: 'ph' + 'x_' + random(49),
+    posthog_project_secret: 'ph' + 's_' + random(48),
+    sonarqube_token: 'sq' + 'p_' + hex(40),
+    rubygems_api_key: 'ruby' + 'gems_' + hex(48),
+    trigger_dev_secret: 'tr_' + 'preview_sk_' + random(24),
+    resend_api_key: 're_' + random(8) + '_' + random(24),
+    google_oauth_client_secret: 'GOC' + 'SPX-' + random(26) + '_-',
+    postman_api_key: 'PM' + 'AK-' + hex(24) + '-' + hex(34),
+    postman_collection_key: 'PM' + 'AT-' + random(26, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'),
+    neon_api_key: 'na' + 'pi_' + random(64),
+  };
+  const findings = scan(Object.values(values).join('\n'));
+  assert.deepEqual(findings.map(f => f.type).sort(), Object.keys(values).sort());
+  const output = JSON.stringify(buildReport(APP, findings, { scripts: 1 }));
+  for (const [type, value] of Object.entries(values)) {
+    const headers = analyzeHeaders([{ name: 'Authorization', value }], 'Request Header', { url: APP });
+    assert.deepEqual(headers.map(f => f.type), [type]);
+    assert(!output.includes(value), type);
+    assert.equal(scan('x' + value + ' ' + value + '_').length, 0, type);
+  }
+  assert.equal(scan('phc_' + random(48) + ' sqb_' + hex(40)).length, 0);
+});
+
 test('a provider key is found wherever a customer can publish one', () => {
   for (const url of [
     APP, 'https://acme.vercel.app/a.js', 'https://d1.cloudfront.net/a.js', 'https://acme.s3.amazonaws.com/a.js',

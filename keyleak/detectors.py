@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+from collections import Counter
 from dataclasses import dataclass
 from typing import Iterable, List, Optional, Pattern, Sequence, Tuple
 
@@ -84,9 +86,21 @@ class Detector:
         )
 
 
+def shannon_entropy(value: object) -> float:
+    """Bits per character, shared by detector thresholds and model features."""
+    text = str(value or "")
+    if not text:
+        return 0.0
+    total = len(text)
+    return -sum((n / total) * math.log2(n / total) for n in Counter(text).values())
+
+
 def find_detector(canonical_id: str):
     """Look up a detector by ``canonical_id``, or by the short name reports print."""
 
+    for detector in (CONTEXT_CREDENTIAL, PROVIDER_FORMAT):
+        if canonical_id in (detector.id, detector.canonical_id):
+            return detector
     for detector in DETECTORS:
         if detector.canonical_id == canonical_id:
             return detector
@@ -187,6 +201,44 @@ _SQL_INJECTION_PATTERN = (
     rf"|\b[fF][rR]?(?:\"\"\"|'''|\"|')\s*{_SQL_STATEMENT}[^;]{{0,300}}?\{{[A-Za-z_]"
     r"|SQL syntax|mysql_fetch|PostgreSQL query failed|SQLiteException|ODBC SQL Server Driver"
 )
+
+# The external checker supplies the ranges. No regex alone can emit a hit.
+PROVIDER_FORMAT = Detector(
+    "provider_format", r"(?!)", "high",
+    "A credential format matched in local text. No live validation was performed.",
+    "Verify the credential privately. If it was issued, revoke it and remove it from the release.",
+    ["text"], validation_status="lead", extension=False,
+)
+
+
+def require_provider_formats():
+    try:
+        import redact_secret
+    except (ImportError, OSError):
+        raise ValueError("--provider-formats requires the formats extra. Install keyleak-detector[formats].") from None
+    if redact_secret.__version__ != "0.1.0-beta.15":
+        raise ValueError("--provider-formats requires redact-secret==0.1.0b15")
+    return redact_secret
+
+
+# This is a candidate pattern, never a standalone rule or an extension pattern.
+CONTEXT_CREDENTIAL = Detector(
+    "context_credential",
+    r"""(?<=["'\x60])[\w!@#$%~*+./-]{1,24}(?: [\w!@#$%~*+./-]{1,24}){1,8}(?=["'\x60])"""
+    r"""|(?<=["'\x60])[\w!@#$%~*+./-]{6,160}(?=["'\x60])"""
+    r"|(?<![\w+!#$%~*-])(?:[0-9]{3}[ -][0-9]{3}|[0-9]{4,5}|[\w!#$%~*+-]{6,160})(?![\w+!#$%~*-])",
+    "medium",
+    "The local model flagged a possible credential. Its validity is unknown.",
+    "Review this location privately. If this is a credential, rotate it and remove the literal.",
+    ["text"], min_match_length=4, validation_status="lead", extension=False, case_sensitive=True,
+)
+
+
+def _bounded_token(pattern: str) -> str:
+    # A word boundary alone accepts a prefix of a longer hyphenated credential
+    # and drops valid OAuth secrets ending in a hyphen.
+    return rf"(?<![A-Za-z0-9_-])(?:{pattern})(?![A-Za-z0-9_-])"
+
 
 DETECTORS = [
     Detector(
@@ -378,6 +430,127 @@ DETECTORS = [
         "Revoke the npm token and audit package publish activity.",
         ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
         case_sensitive=True,
+    ),
+    Detector(
+        "doppler_token",
+        _bounded_token(r"dp\.(?:st\.(?:[a-z0-9_-]{2,35}\.)?|(?:ct|pt|sa|said|scim|audit)\.)[A-Za-z0-9]{40,44}"),
+        "critical",
+        "Doppler authentication token exposed.",
+        "Revoke the Doppler token, replace it in the affected workload, and rotate secrets it could read.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://docs.doppler.com/reference/auth-token-formats",),
+    ),
+    Detector(
+        "digitalocean_token",
+        _bounded_token(r"do[por]_v1_[0-9a-f]{64}"),
+        "critical",
+        "DigitalOcean personal access, OAuth access or refresh token exposed.",
+        "Revoke the token or OAuth grant, review account activity, and issue a replacement with minimal permissions.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://docs.digitalocean.com/release-notes/api/",),
+    ),
+    Detector(
+        "posthog_personal_key",
+        _bounded_token(r"phx_[A-Za-z0-9]{42,49}"),
+        "high",
+        "PostHog personal API key exposed.",
+        "Revoke the key in personal settings. Replace it in server-side integrations with a scoped key.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://posthog.com/docs/api/personal-api-keys",),
+    ),
+    Detector(
+        "posthog_project_secret",
+        _bounded_token(r"phs_[A-Za-z0-9]{42,49}"),
+        "high",
+        "PostHog secret project key exposed.",
+        "Rotate the secret project key. Use the public project token for client-side event capture.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://posthog.com/docs/api",),
+    ),
+    Detector(
+        "sonarqube_token",
+        _bounded_token(r"sq[uap]_[0-9a-f]{40}"),
+        "high",
+        "SonarQube user or analysis token exposed.",
+        "Revoke the token and update the CI secret. Use a project analysis token when a single project needs scanning.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://docs.sonarsource.com/sonarqube-server/user-guide/managing-tokens",),
+    ),
+    Detector(
+        "rubygems_api_key",
+        _bounded_token(r"rubygems_[0-9a-f]{48}"),
+        "critical",
+        "RubyGems API key exposed.",
+        "Revoke the key, review recent gem releases, and replace the publishing credential in CI.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://guides.rubygems.org/api-key-scopes/",),
+    ),
+    Detector(
+        "trigger_dev_secret",
+        _bounded_token(r"tr_(?:(?:dev|stg|prod|preview)_(?:[A-Za-z0-9]{20}|(?:sk_)?[A-Za-z0-9]{24})|pat_[1-9a-km-z]{40})"),
+        "high",
+        "Trigger.dev environment secret key or personal access token exposed.",
+        "Revoke the key or token, review task runs, and update the affected server or deployment environment.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://trigger.dev/docs/apikeys",),
+    ),
+    Detector(
+        "resend_api_key",
+        _bounded_token(r"re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}"),
+        "high",
+        "Resend API key exposed.",
+        "Revoke the key, review email activity, and use a domain-restricted sending key on the server.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        min_entropy=3.5,
+        references=("https://resend.com/docs/api-reference/api-keys/create-api-key",),
+    ),
+    Detector(
+        "google_oauth_client_secret",
+        _bounded_token(r"GOCSPX-[A-Za-z0-9_-]{28}"),
+        "high",
+        "Google OAuth client secret exposed.",
+        "Rotate the client secret in Google Cloud and update the server that exchanges authorization codes.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://support.google.com/cloud/answer/15549257",),
+    ),
+    Detector(
+        "postman_api_key",
+        _bounded_token(r"PMAK-[A-Fa-f0-9]{24}-[A-Fa-f0-9]{34}"),
+        "high",
+        "Postman API key exposed.",
+        "Delete the exposed API key in Postman and update integrations that used it.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://learning.postman.com/docs/reference/postman-api/authentication/",),
+    ),
+    Detector(
+        "postman_collection_key",
+        _bounded_token(r"PMAT-[A-Z0-9]{26}"),
+        "high",
+        "Postman collection access key exposed.",
+        "Revoke the collection access key and inspect the shared collection for embedded credentials.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://learning.postman.com/docs/collaborating-in-postman/sharing/sharing-overview/",),
+    ),
+    Detector(
+        "neon_api_key",
+        _bounded_token(r"napi_[A-Za-z0-9]{64}"),
+        "critical",
+        "Neon API key exposed.",
+        "Revoke the key, review affected projects, and replace the key in server-side configuration.",
+        ["env", "ci", "docker", "mcp", "sourcemaps", "logs", "text"],
+        case_sensitive=True,
+        references=("https://neon.com/docs/changelog/2025-01-31",),
     ),
     Detector(
         "sendgrid_api_key",
@@ -1181,6 +1354,43 @@ DETECTORS = [
         min_entropy=3.5,
     ),
 ]
+
+
+# At least one literal must occur in every ASCII match of the named rule.
+# Key by object identity so new rules and caller-supplied replacements run in full.
+_LITERALS = {
+    "openai_api_key": ("sk-",), "anthropic_api_key": ("sk-ant-",), "openrouter_api_key": ("sk-or-",),
+    "gemini_api_key": ("aiza",), "huggingface_token": ("hf_",), "replicate_api_key": ("r8_",),
+    "perplexity_api_key": ("pplx-",), "anyscale_api_key": ("esecret_",), "groq_api_key": ("gsk_",),
+    "github_pat": ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"),
+    "aws_access_key": ("akia", "asia"), "aws_secret_key": ("aws", "akia", "asia"),
+    "google_service_account": ("service_account",), "firebase_server_key": ("aaaa",),
+    "stripe_secret_key": ("sk_",), "stripe_restricted_key": ("rk_",),
+    "slack_token": ("xox",), "slack_webhook": ("hooks.slack.com",),
+    "gitlab_token": ("glpat-",), "npm_token": ("npm_",), "sendgrid_api_key": ("sg.",),
+    "doppler_token": ("dp.",), "digitalocean_token": ("_v1_",),
+    "posthog_personal_key": ("phx_",), "posthog_project_secret": ("phs_",),
+    "sonarqube_token": ("squ_", "sqa_", "sqp_"), "rubygems_api_key": ("rubygems_",),
+    "trigger_dev_secret": ("tr_",), "resend_api_key": ("re_",),
+    "google_oauth_client_secret": ("gocspx-",), "postman_api_key": ("pmak-",),
+    "postman_collection_key": ("pmat-",), "neon_api_key": ("napi_",),
+    "pypi_upload_token": ("pypi-",), "database_url": ("://",),
+    "dotnet_sql_connection_string": ("password", "pwd"), "private_key": ("-----begin ",),
+    "jwt_token": ("eyj",), "supabase_secret_key": ("sb_secret_",), "bearer_token": ("bearer",),
+    "http_basic_auth": ("://",), "mcp_config_secret": ("key", "token", "secret", "password"),
+    "hidden_prompt_injection": ("ignore ", "exfiltrate ", "send ", "hidden instruction"),
+    "graphql_introspection_hint": ("__schema", "__type", "introspectionquery"),
+    "source_map_reference": ("sourcemappingurl=",), "npm_optional_dep_git_ref": ('"optionaldependencies"',),
+    "gh_actions_pull_request_target": ("pull_request_target",),
+    "gh_actions_pwn_request_head_ref": ("pull_request_target",), "gh_actions_secrets_tojson": ("tojson",),
+    "shai_hulud_c2_domain": (".getsession.", ".masscan.", "git-tanstack."),
+    "npm_prepare_bun_payload": ('"prepare"', '"preinstall"', '"postinstall"'),
+    "gh_actions_unpinned_action": ("uses:",), "gh_actions_unpinned_docker_action": ("uses:",),
+    "gh_actions_write_all_permissions": ("write-all",), "gh_actions_secret_echoed_in_run": ("secrets.",),
+    "webhook_url": ("://",), "private_ip": ("10.", "172.", "192.168."),
+    "secret_in_logs_lead": ("console.", "logger.", "print"),
+}
+REQUIRED_LITERALS = {id(d): _LITERALS[d.id] for d in DETECTORS if d.pack == "leak" and d.id in _LITERALS}
 
 
 def normalize_packs(packs: Optional[Iterable[str]] = None, profile: str = "launch-gate", surface: str = "local") -> Tuple[str, ...]:

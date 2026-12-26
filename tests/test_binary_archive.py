@@ -16,6 +16,7 @@ from keyleak.archive_scanner import (
     scan_archive,
 )
 from keyleak.cli import main
+from keyleak.local_scanner import scan_path
 
 
 class BinaryArchiveTests(unittest.TestCase):
@@ -216,8 +217,7 @@ class BinaryArchiveTests(unittest.TestCase):
     def test_binary_scanning_remains_opt_in(self):
         """Stable member provenance must not implicitly enable binary extraction."""
         archive = self.make_zip()
-        report = type("Report", (), {"to_dict": lambda self: {"findings": []}})()
-        with patch("keyleak.archive_scanner.scan_path", return_value=report) as scan:
+        with patch("keyleak.archive_scanner.scan_path", wraps=scan_path) as scan:
             scan_archive(str(archive))
         self.assertNotIn("scan_binaries", scan.call_args.kwargs)
         self.assertEqual(scan.call_args.kwargs["binary_source_prefix"], str(archive.resolve()))

@@ -747,6 +747,10 @@ def _retest_command(target: str, scan_mode: str, scan_options: Optional[Dict[str
             command = ["keyleak", "local", target, "--include", ",".join(scan_options["include"]),
                        "--launch-profile", scan_options["launch_profile"], "--packs", ",".join(scan_options["packs"])]
             command.extend("--" + name.replace("_", "-") for name in ("scan_node_modules", "scan_dist", "scan_binaries") if scan_options[name])
+            if scan_options.get("context_model"):
+                command.append("--context-model")
+            if scan_options.get("provider_formats"):
+                command.append("--provider-formats")
             return shlex.join(command)
         return f"keyleak local {safe_target}"
     if scan_mode == "browser":

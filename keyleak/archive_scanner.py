@@ -49,6 +49,8 @@ MAX_BINARY_ARCHIVE_RATIO = 200
 MAX_BINARY_ARCHIVE_CENTRAL_DIRECTORY_BYTES = 64 * 1024 * 1024
 MAX_ARCHIVE_INPUT_BYTES = 500 * 1024 * 1024
 MAX_ARCHIVE_DEPTH = 3
+ZIP_PACKAGES = (".zip", ".apk", ".ipa", ".whl", ".jar", ".war", ".ear", ".aar", ".aab", ".nupkg", ".vsix", ".xpi")
+BINARY_ARCHIVE_SUFFIXES = ZIP_PACKAGES + (".tar", ".tgz", ".tar.gz", ".tar.bz2", ".tar.xz")
 
 
 def extract_archive(archive_path: Path, dest: Path) -> Path:
@@ -300,7 +302,7 @@ def _extract_binary_archive(archive_path: Path, dest: Path, *, budget: Optional[
     if budget["bytes"] >= MAX_BINARY_ARCHIVE_TOTAL_BYTES:
         raise ArchiveScanError("Archive exceeds total expanded size limit")
     suffixes = "".join(archive_path.suffixes).lower()
-    if archive_path.suffix.lower() in {".zip", ".apk", ".ipa"}:
+    if archive_path.suffix.lower() in ZIP_PACKAGES:
         _preflight_binary_zip(archive_path, remaining_entries=MAX_BINARY_ARCHIVE_ENTRIES - budget["entries"])
         with zipfile.ZipFile(archive_path, "r") as zf:
             _extract_binary_zip(zf, dest, budget)
@@ -356,7 +358,8 @@ def _snapshot_archive(archive: Path, snapshot: Path, limit: int, *, copy_budget:
     return {"size_bytes": size, "sha256": digest.hexdigest()}
 
 
-def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str) -> ScanReport:
+def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str, *,
+                         packaged: bool, context_model: bool, provider_formats: bool) -> ScanReport:
     """Scan nested snapshots with shared limits and retain findings from successful siblings."""
     pending = [(archive, source, 0, None)]
     extraction_budget = {"bytes": 0, "entries": 0}
@@ -389,7 +392,7 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
         for directory, dirs, files in os.walk(root, followlinks=False, onerror=walk_error):
             relative_parts = Path(directory).relative_to(root).parts
             dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS or d == "node_modules"
-                             or (d == "dist" and (not relative_parts or "node_modules" in relative_parts)))
+                             or (d == "dist" and (packaged or not relative_parts or "node_modules" in relative_parts)))
             inspected += len(dirs) + len(files)
             if inspected > MAX_BINARY_ARCHIVE_ENTRIES:
                 reasons.append("Archive discovery entry limit reached")
@@ -398,9 +401,7 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
                 member = Path(directory) / name
                 if member.is_symlink():
                     continue
-                suffixes = "".join(member.suffixes).lower()
-                if not (member.suffix.lower() in {".zip", ".apk", ".ipa", ".tar", ".tgz"}
-                        or suffixes.endswith((".tar.gz", ".tar.bz2", ".tar.xz"))):
+                if not member.name.lower().endswith(BINARY_ARCHIVE_SUFFIXES):
                     continue
                 children.append(member)
                 member_source = f"{prefix}!/{member.relative_to(root).as_posix()}" if not current.is_dir() else str(member)
@@ -425,6 +426,7 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
                     reasons.append("Nested archive input could not be inspected within its limit")
         reports.append(scan_path(
             str(root), profile=profile, scan_binaries=True, run_salt=run_salt,
+            _packaged=packaged, context_model=context_model, provider_formats=provider_formats,
             binary_source_prefix=prefix if not current.is_dir() else None,
             _binary_budget=binary_budget, _expanded_archives=children,
         ))
@@ -433,8 +435,13 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
     counts = {key: sum(item.extra["coverage"][key] for item in reports) for key in ("attempted", "completed", "skipped", "failed")}
     counts["attempted"] += len(reasons)
     counts["skipped"] += len(reasons)
+    scope = "archive members and binary strings"
+    if provider_formats:
+        scope += ", provider formats on text"
+    if context_model:
+        scope += ", context model on text only"
     report.extra["coverage"] = build_coverage(
-        "archive members and binary strings", **counts,
+        scope, **counts,
         reasons=[*reasons, *(reason for item in reports for reason in item.extra["coverage"]["reasons"])],
     )
     report.extra["inventory"] = {key: sum(item.extra["inventory"][key] for item in reports) for key in reports[0].extra["inventory"]}
@@ -451,28 +458,15 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
     return report
 
 
-def scan_archive(
-    archive_path: str,
-    *,
-    as_of: Optional[str] = None,
-    profile: str = "ci",
-    signer: str = "anonymous",
-    prev_hash: str = "",
-    scan_binaries: bool = False,
-    fail_on: str = "high",
-) -> dict:
-    """Scan ``archive_path`` and return a chain-of-custody envelope.
-
-    ``as_of`` is informational metadata stored on the envelope (e.g. the
-    deploy timestamp the archive represents); it does not influence scan
-    semantics.
-    """
-
-    archive = Path(archive_path).expanduser().resolve()
+def scan_archive_report(archive: Path, *, profile: str, scan_binaries: bool, context_model: bool = False,
+                        provider_formats: bool = False, packaged: bool = False, source: Optional[str] = None) -> ScanReport:
+    """Keep the logical release identifier separate from the temporary snapshot."""
+    archive = archive.expanduser().resolve()
+    source = source or str(archive)
     if not archive.exists():
         raise ArchiveScanError(f"Archive not found: {archive}")
 
-    input_artifact = {"source": str(archive), "kind": "directory" if archive.is_dir() else "archive"}
+    input_artifact = {"source": source, "kind": "directory" if archive.is_dir() else "archive"}
     with tempfile.TemporaryDirectory() as tmp:
         extraction_root = Path(tmp) / "members"
         extraction_root.mkdir()
@@ -492,21 +486,40 @@ def scan_archive(
             except OSError as exc:
                 raise ArchiveScanError("Archive input could not be read") from exc
         if input_limit:
-            report = scan_path(str(extraction_root), profile=profile, scan_binaries=scan_binaries)
+            report = scan_path(str(extraction_root), profile=profile, scan_binaries=scan_binaries,
+                               context_model=context_model, provider_formats=provider_formats)
             report.extra["coverage"] = build_coverage("archive input", attempted=1, completed=0, skipped=1,
                                                        reasons=["Archive input exceeds snapshot byte limit"])
         elif scan_binaries:
-            report = _scan_binary_members(snapshot, str(archive), extraction_root, profile)
+            report = _scan_binary_members(snapshot, source, extraction_root, profile,
+                                          packaged=packaged, context_model=context_model, provider_formats=provider_formats)
         else:
             extracted = extract_archive(snapshot, extraction_root)
-            report = scan_path(str(extracted), profile=profile,
-                               binary_source_prefix=str(archive) if not archive.is_dir() else None)
+            report = scan_path(str(extracted), profile=profile, context_model=context_model, provider_formats=provider_formats,
+                               binary_source_prefix=source if not archive.is_dir() else None)
+
+    report.target = source
+    report.scan_mode = "archive"
+    report.extra["input_artifact"] = input_artifact
+    return report
+
+
+def scan_archive(
+    archive_path: str,
+    *,
+    as_of: Optional[str] = None,
+    profile: str = "ci",
+    signer: str = "anonymous",
+    prev_hash: str = "",
+    scan_binaries: bool = False,
+    fail_on: str = "high",
+) -> dict:
+    """Bind the report and optional deployment date to a chain-of-custody envelope."""
+    report = scan_archive_report(Path(archive_path), profile=profile, scan_binaries=scan_binaries)
+    archive = report.target
 
     report_dict = report.to_dict()
     report_dict["archive_path"] = str(archive)
-    report_dict["scan_mode"] = "archive"
-    report_dict["target"] = str(archive)
-    report_dict["input_artifact"] = input_artifact
     command = ["keyleak", "archive", str(archive), "--launch-profile", profile, "--fail-on", fail_on,
                "--signer", signer]
     if scan_binaries:

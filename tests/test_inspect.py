@@ -1,0 +1,369 @@
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import struct
+import tarfile
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import requests
+
+from keyleak.cli import main
+from keyleak.binary_scanner import scan_binary_bytes
+from keyleak.detectors import Detector, detectors_for_packs
+from keyleak.local_scanner import scan_path, scan_text
+from keyleak.redaction import redact_value
+from tests.test_binary_scanner import SECOND_CANARY
+from tests.test_detection_accuracy import KEYS
+
+
+def dex_fixture(*strings):
+    offset = 112 + 4 * len(strings)
+    data = bytearray(offset)
+    data[:8] = b"dex\n039\0"
+    struct.pack_into("<II", data, 56, len(strings), 112)
+    for index, value in enumerate(strings):
+        struct.pack_into("<I", data, 112 + 4 * index, len(data))
+        length = len(value.decode().encode("utf-16-le")) // 2
+        if length >= 128:
+            data.append(128 | (length & 127))
+            length >>= 7
+        data.append(length)
+        data.extend(value + b"\0")
+    struct.pack_into("<III", data, 32, len(data), 112, 0x12345678)
+    struct.pack_into("<II", data, 104, len(data) - offset, offset)
+    return data
+
+
+class InspectTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+
+    def cli(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = main(list(args))
+        self.assertNotIn(SECOND_CANARY.decode(), out.getvalue() + err.getvalue())
+        return code, out.getvalue(), err.getvalue()
+
+    def test_dex_reads_indexed_strings_and_preserves_offsets_after_multibyte_prefix(self):
+        path = self.root / "classes2.dex"
+        data = dex_fixture(b"ordinary", b"." * 140 + "é ".encode() + SECOND_CANARY)
+        path.write_bytes(data)
+        report = scan_path(str(path), scan_binaries=True)
+        self.assertEqual(report.coverage_status, "complete")
+        finding = report.findings[0]
+        self.assertEqual(finding.evidence.extraction["dex_string_index"], 1)
+        self.assertEqual(finding.evidence.byte_offset, data.index(SECOND_CANARY))
+        self.assertNotIn(SECOND_CANARY.decode(), json.dumps(report.to_dict()))
+
+    def test_model_is_additive_private_and_replayable_on_local_and_packaged_text(self):
+        candidate = "J9f!" + "R3c9Wk2BhTxq"
+        path = self.root / "app.txt"
+        path.write_text(f'db_password = "{candidate}"\napi_token = "{SECOND_CANARY.decode()}"\n')
+        archive = self.root / "release.apk"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.write(path, "assets/app.txt")
+        with patch("socket.socket.connect", side_effect=AssertionError("unexpected connection")):
+            for command, target in [("local", path), ("inspect", archive)]:
+                args = [command, str(target), "--json"]
+                code, out, _ = self.cli(*args)
+                self.assertEqual(code, 2)
+                before = json.loads(out)["findings"]
+                self.assertEqual([f["detector_id"] for f in before], ["leak.github_pat"])
+                code, out, err = self.cli(*args, "--context-model")
+                self.assertEqual(code, 2)
+                self.assertNotIn(candidate, out + err)
+                report = json.loads(out)
+                self.assertIn("--context-model", report["retest_command"])
+                self.assertEqual(report["scan_manifest"]["options"]["context_model"], "egemma-gbt-v2")
+                known, extra = report["findings"]
+                self.assertEqual((known["detector_id"], known["severity"]),
+                                 ("leak.github_pat", before[0]["severity"]))
+                self.assertEqual((extra["detector_id"], extra["severity"], extra["validation_status"]),
+                                 ("leak.context_credential", "medium", "lead"))
+                self.assertEqual(extra["evidence"]["line"], 1)
+                self.assertRegex(extra["evidence"]["snippet"], r"^\[redacted:[a-f0-9]{8}\]$")
+
+    def test_model_ignores_references_and_placeholders_and_requires_leak_pack(self):
+        path = self.root / "settings.js"
+        path.write_text('const token = process.env.SERVICE_TOKEN;\napi_key = "your_key_here"\n'
+                        'apiKey = "process.env.API_KEY"\nbuildCode = 2025\nstatus_code = 4040\n'
+                        'postalCode = 94043\npin = "0000"\n')
+        self.assertEqual(self.cli("local", str(path), "--context-model", "--fail-on", "medium")[0], 0)
+        self.assertEqual(self.cli("local", str(path), "--context-model", "--packs", "appsec")[0], 1)
+
+    def test_provider_formats_require_explicit_install_before_network_access(self):
+        with patch.dict("sys.modules", {"redact_secret": None}), patch("requests.Session.request", side_effect=AssertionError):
+            code, out, err = self.cli("inspect", "npm:client", "--authorized", "--provider-formats")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("keyleak-detector[formats]", err)
+
+    def test_provider_formats_fill_gaps_without_duplicates_or_generic_alerts(self):
+        extra = "B7pD2" + "FQ3rt4KxN6"
+        password = "J9f!" + "R3c9Wk2BhTxq"
+        github = SECOND_CANARY.decode()
+        path = self.root / "app.txt"
+        path.write_text(f"é {github}\n{extra}\npublic_key = noCredential17\n"
+                        f'db_password = "{password}"\n', encoding="utf-8")
+        apk = self.root / "release.apk"
+        with zipfile.ZipFile(apk, "w") as zf:
+            zf.write(path, "assets/app.txt")
+
+        def scan(text):
+            return [SimpleNamespace(detector=name, action="redact", confidence="high",
+                                    start=text.index(value), end=text.index(value) + len(value))
+                    for name, value in (("github-token", github), ("other-provider", extra),
+                                        ("generic-token", "noCredential17"))]
+
+        engine = SimpleNamespace(__version__="0.1.0-beta.15", scan=scan)
+        with patch.dict("sys.modules", {"redact_secret": engine}):
+            for command, target in (("local", path), ("inspect", apk)):
+                code, out, err = self.cli(command, str(target), "--json", "--provider-formats", "--context-model")
+                self.assertEqual(code, 2)
+                self.assertNotIn(extra, out + err)
+                self.assertNotIn(password, out + err)
+                report = json.loads(out)
+                self.assertIn("--provider-formats", report["retest_command"])
+                self.assertEqual(report["scan_manifest"]["options"]["provider_formats"], "redact-secret==0.1.0b15")
+                self.assertCountEqual([(f["detector_id"], f["evidence"]["line"]) for f in report["findings"]], [
+                    ("leak.github_pat", 1), ("leak.provider_format", 2), ("leak.context_credential", 4),
+                ])
+
+    def test_format_checker_failure_retains_rules_and_fails_closed(self):
+        path = self.root / "config.txt"
+        path.write_bytes(SECOND_CANARY)
+
+        def fail(text):
+            raise ValueError(text)
+
+        engine = SimpleNamespace(__version__="0.1.0-beta.15", scan=fail, SecretScanError=ValueError)
+        with patch.dict("sys.modules", {"redact_secret": engine}):
+            code, out, _ = self.cli("local", str(path), "--provider-formats", "--json")
+            report = json.loads(out)
+            self.assertEqual(report["findings"][0]["detector_id"], "leak.github_pat")
+            self.assertEqual(report["coverage_status"], "incomplete")
+            self.assertEqual(report["coverage"]["failed"], 1)
+            self.assertEqual(report["scan_manifest"]["artifacts"][0]["status"], "partial")
+            path.write_text("ordinary")
+            self.assertEqual(self.cli("local", str(path), "--provider-formats")[0], 2)
+
+    def test_model_finds_complete_passphrases_and_short_codes_without_disclosing_them(self):
+        path = self.root / "notes.txt"
+        sensitive = ["7835", "412 588", "purple willow ocean dance"]
+        path.write_text(f'Your login PIN: {sensitive[0]}\notp = {sensitive[1]}\npassphrase: "{sensitive[2]}"\n')
+        salt = b"model-test"
+        with patch("keyleak.local_scanner.new_run_salt", return_value=salt):
+            code, out, err = self.cli("local", str(path), "--context-model", "--json", "--fail-on", "medium")
+        self.assertEqual(code, 2)
+        findings = json.loads(out)["findings"]
+        self.assertEqual([f["evidence"]["line"] for f in findings], [1, 2, 3])
+        for value, finding in zip(sensitive, findings):
+            self.assertEqual(finding["validation_status"], "lead")
+            self.assertEqual(finding["evidence"]["snippet"], redact_value(value, run_salt=salt))
+            self.assertNotIn(value, err)
+
+    def test_large_text_filter_keeps_provider_matches_and_custom_rules(self):
+        detectors = detectors_for_packs(["leak"])
+        custom = Detector("github_pat", "CustomValue42", "medium", "Fixture", "Remove", ["text"])
+        for sample in [*KEYS.values(), "CustomValue42", "IntrospectıonQuery", "uses: owner/action@v1"]:
+            with self.subTest(case=len(sample)):
+                text = "ordinary data\n" * 200 + sample
+                with patch.dict("keyleak.local_scanner.REQUIRED_LITERALS", clear=True):
+                    expected = scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test")
+                self.assertTrue(expected)
+                self.assertEqual(scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test"), expected)
+
+    def test_binary_filter_matches_full_scan_including_custom_rules_and_padding(self):
+        detectors = detectors_for_packs(["leak"])
+        payload = b"\0".join(value.encode() for value in KEYS.values())
+        payload += b"\0IntrospectionQuery\0" + b"\0" * 1200
+        payload += SECOND_CANARY.decode().encode("utf-32-be") + b"\0" * 1200
+        options = {"run_salt": b"comparison"}
+        filtered = scan_binary_bytes(payload, "sample.bin", detectors, **options)
+        with patch("keyleak.binary_scanner._MARKED_DETECTORS", set()):
+            reference = scan_binary_bytes(payload, "sample.bin", detectors, **options)
+        self.assertTrue(reference)
+        self.assertEqual(filtered, reference)
+        custom = Detector("custom", "OpaqueValue42", "medium", "Fixture", "Remove the fixture", ["text"])
+        self.assertEqual(len(scan_binary_bytes(b"OpaqueValue42", "app.bin", [custom])), 1)
+
+    def test_bad_dex_offset_keeps_previous_findings_and_requires_review(self):
+        path = self.root / "classes.dex"
+        data = dex_fixture(SECOND_CANARY, b"ordinary")
+        struct.pack_into("<I", data, 116, len(data))
+        path.write_bytes(data)
+        report = scan_path(str(path), scan_binaries=True)
+        self.assertEqual(report.coverage_status, "incomplete")
+        self.assertEqual(len(report.findings), 1)
+        self.assertIn("DEX", str(report.extra["coverage"]["reasons"]))
+
+    def test_binary_past_ten_mib_preserves_wide_string_offset(self):
+        path = self.root / "release.so"
+        offset = 10 * 1024 * 1024 + 3
+        with path.open("wb") as binary:
+            binary.seek(offset)
+            binary.write(SECOND_CANARY.decode().encode("utf-32-le"))
+        code, out, _ = self.cli("inspect", str(path), "--json")
+        report = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertEqual(report["coverage_status"], "complete")
+        self.assertEqual(report["findings"][0]["evidence"]["byte_offset"], offset)
+        with path.open("ab") as binary:
+            binary.truncate(32 * 1024 * 1024 + 1)
+        code, out, _ = self.cli("inspect", str(path), "--json")
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(out)["coverage_status"], "incomplete")
+
+    def test_apk_reports_multidex_and_unsupported_members(self):
+        apk = self.root / "release.apk"
+        with zipfile.ZipFile(apk, "w") as zf:
+            zf.writestr("classes.dex", dex_fixture(b"ordinary"))
+            zf.writestr("classes2.dex", dex_fixture(SECOND_CANARY))
+            zf.writestr("resources.arsc", b"\0unsupported")
+        code, out, _ = self.cli("inspect", str(apk), "--json")
+        report = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertEqual(report["coverage_status"], "incomplete")
+        self.assertEqual(report["findings"][0]["source"], f"{apk}!/classes2.dex")
+        self.assertEqual(report["input_artifact"]["sha256"], hashlib.sha256(apk.read_bytes()).hexdigest())
+
+    def test_zip_packages_scan_embedded_config_and_reject_unsafe_paths(self):
+        for suffix in ("whl", "jar", "war", "ear", "aar", "aab", "nupkg", "vsix", "xpi"):
+            with self.subTest(package=suffix):
+                release = self.root / f"release.{suffix}"
+                with zipfile.ZipFile(release, "w") as zf:
+                    zf.writestr("config/app.properties", b"credential=" + SECOND_CANARY)
+                    zf.writestr("../escaped.txt", b"must stay inside")
+                code, out, _ = self.cli("inspect", str(release), "--json")
+                report = json.loads(out)
+                self.assertEqual(code, 2)
+                self.assertEqual(report["coverage_status"], "incomplete")
+                self.assertEqual(report["findings"][0]["source"], f"{release}!/config/app.properties")
+                self.assertFalse((self.root / "escaped.txt").exists())
+
+    def test_nested_jar_in_android_library_preserves_source_and_complete_coverage(self):
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w") as jar:
+            jar.writestr("release.properties", b"value=" + SECOND_CANARY)
+        release = self.root / "app.aar"
+        with zipfile.ZipFile(release, "w") as aar:
+            aar.writestr("libs/inner.JAR", inner.getvalue())
+        code, out, _ = self.cli("inspect", str(release), "--json")
+        report = json.loads(out)
+        self.assertEqual(code, 2)
+        self.assertEqual(report["coverage_status"], "complete")
+        self.assertEqual(report["findings"][0]["source"], f"{release}!/libs/inner.JAR!/release.properties")
+        self.assertEqual(report["scan_manifest"]["archives"][0]["status"], "expanded")
+
+    def package(self):
+        marker = self.root / "executed"
+        manifest = {"scripts": {"postinstall": f"touch {marker}"}}
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            for name, data in [("package.json", json.dumps(manifest).encode()),
+                               ("dist/app.js", b'const token = "' + SECOND_CANARY + b'";')]:
+                member = tarfile.TarInfo("package/" + name)
+                member.size = len(data)
+                tf.addfile(member, io.BytesIO(data))
+        return buf.getvalue()
+
+    def test_local_npm_tarball_scans_dist_without_install_or_network(self):
+        path = self.root / "build.tgz"
+        path.write_bytes(self.package())
+        with patch("requests.Session.request", side_effect=AssertionError):
+            code, out, _ = self.cli("inspect", str(path))
+        self.assertEqual(code, 2)
+        self.assertIn("build.tgz!/package/dist/app.js", out)
+        self.assertIn("Static extraction", out)
+        self.assertFalse((self.root / "executed").exists())
+
+    def test_unpacked_package_includes_nested_dist_and_clean_file_has_bounded_verdict(self):
+        path = self.root / "package" / "dist" / "app.js"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(SECOND_CANARY)
+        self.assertEqual(self.cli("inspect", str(self.root))[0], 2)
+        path.write_text("const port = 8000;")
+        code, out, _ = self.cli("inspect", str(path))
+        self.assertEqual(code, 0)
+        self.assertIn("NO FINDINGS IN SELECTED CHECKS", out)
+        self.assertIn("runtime-constructed", out)
+
+    def response(self, body, status=200):
+        response = requests.Response()
+        response.status_code = status
+        response.raw = io.BytesIO(body)
+        return response
+
+    def metadata(self, data):
+        integrity = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+        return self.response(json.dumps({
+            "name": "@team/client", "version": "1.2.3", "dist": {
+                "tarball": "https://registry.npmjs.org/@team/client/-/client-1.2.3.tgz",
+                "integrity": integrity,
+            },
+        }).encode())
+
+    @patch("keyleak.net_guard.url_block_reason", return_value=None)
+    @patch("requests.Session.request")
+    def test_registry_pins_scoped_package_and_does_not_report_scratch_paths(self, request, guard):
+        data = self.package()
+        request.side_effect = [self.metadata(data), self.response(data)]
+        code, out, _ = self.cli("inspect", "npm:@team/client", "--authorized", "--json")
+        self.assertEqual(code, 2)
+        report = json.loads(out)
+        self.assertEqual(report["target"], "npm:@team/client@1.2.3")
+        self.assertEqual(report["findings"][0]["source"], "npm:@team/client@1.2.3!/package/dist/app.js")
+        self.assertIn("npm:@team/client@1.2.3", report["retest_command"])
+        self.assertIn("--authorized", report["retest_command"])
+        self.assertEqual(request.call_count, 2)
+        self.assertTrue(all(not call.kwargs["allow_redirects"] for call in request.call_args_list))
+        self.assertFalse((self.root / "executed").exists())
+
+    @patch("keyleak.net_guard.url_block_reason", return_value=None)
+    @patch("requests.Session.request")
+    def test_redirect_or_tampered_tarball_never_reaches_scanner(self, request, guard):
+        for replies in [[self.response(b"", 302)], [self.metadata(b"expected"), self.response(self.package())]]:
+            request.side_effect = replies
+            code, out, err = self.cli("inspect", "npm:@team/client@1.2.3", "--authorized")
+            self.assertEqual((code, out), (1, ""))
+            self.assertTrue(err)
+
+    @patch("keyleak.net_guard.url_block_reason", return_value=None)
+    @patch("requests.Session.send")
+    def test_registry_honors_proxy_and_stream_limit_without_content_length(self, send, guard):
+        data = self.package()
+        send.side_effect = [self.metadata(data), self.response(data)]
+        proxy = "http://127.0.0.1:8181"
+        with patch("keyleak.inspect.MAX_PACKAGE_BYTES", len(data) - 1):
+            code, out, err = self.cli("--proxy", proxy, "inspect", "npm:@team/client", "--authorized")
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("size limit", err)
+        self.assertEqual(send.call_count, 2)
+        for call in send.call_args_list:
+            self.assertEqual(call.kwargs["proxies"]["https"], proxy)
+
+    @patch("keyleak.net_guard.url_block_reason", return_value=None)
+    @patch("requests.Session.request")
+    def test_version_mismatch_or_external_tarball_is_rejected_before_download(self, request, guard):
+        for url, version in [("https://example.org/x.tgz", "1.2.3"), ("https://registry.npmjs.org/x/-/x-1.2.4.tgz", "1.2.4")]:
+            request.reset_mock()
+            request.return_value = self.response(json.dumps({
+                "name": "x", "version": version, "dist": {"tarball": url, "integrity": "sha512-invalid"},
+            }).encode())
+            self.assertEqual(self.cli("inspect", "npm:x@1.2.3", "--authorized")[0], 1)
+            request.assert_called_once()
+
+    def test_explicit_online_permission_is_required_before_any_request(self):
+        with patch("requests.Session.request", side_effect=AssertionError), patch("keyleak.cli.install_socket_block"):
+            for args in [("inspect", "npm:client"), ("--offline", "inspect", "npm:client", "--authorized"),
+                         ("inspect", "npm:../client", "--authorized"), ("inspect", "https://example.org/app.apk")]:
+                self.assertEqual(self.cli(*args)[0], 1)

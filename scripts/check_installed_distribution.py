@@ -15,6 +15,7 @@ import string
 import subprocess
 import sys
 import tempfile
+import zipfile
 from typing import Any
 
 
@@ -165,6 +166,25 @@ def run_smoke() -> None:
         require(sarif.get("version") == "2.1.0" and sarif.get("runs")
                 and sarif["runs"][0].get("results"), "Missing SARIF findings")
 
+        password = "J9f!" + "R3c9Wk2BhTxq"
+        archive = cwd / "sample.jar"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("app.properties", f'db_password = "{password}"\n')
+        result = run("-m", "keyleak.cli", "--offline", "inspect", str(archive),
+                     "--context-model", "--fail-on", "medium", "--json")
+        check_redaction(result, password)
+        model_report = check_json_report(result.stdout, exit_code=result.returncode, expected_exit=2,
+                                         expected_coverage="complete", expected_verdict="REVIEW",
+                                         expect_findings=True)
+        require(any(f["detector_id"] == "leak.context_credential" for f in model_report["findings"]),
+                "Installed classifier did not detect the synthetic password in the JAR")
+        result = subprocess.run([str(executable), "--offline", "guard"], cwd=cwd, env=env, input=token + "\n",
+                                capture_output=True, text=True, timeout=60)
+        check_redaction(result, token)
+        alert, summary = (json.loads(line) for line in result.stdout.splitlines())
+        require(result.returncode == 2 and alert["detector_id"] == "leak.openai_api_key"
+                and summary["coverage"] == "complete", "Installed guard lost a provider alert")
+
         result = run("-m", "keyleak.cli", "--offline", "demo")
         require(result.returncode == 0 and "BLOCK SHIP" in result.stdout,
                 "Installed demo did not report its bundled sample")
@@ -183,7 +203,7 @@ def run_smoke() -> None:
         check_json_report(result.stdout, exit_code=result.returncode, expected_exit=2,
                           expected_coverage="incomplete", expected_verdict="REVIEW",
                           expect_findings=False)
-        print("PASS: installed identity, console entry point, clean/secret scans, "
+        print("PASS: installed identity, console entry point, guard, JAR model, clean/secret scans, "
               "JSON/SARIF redaction, bundled demo, missing/oversized coverage")
 
 

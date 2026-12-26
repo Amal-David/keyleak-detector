@@ -83,6 +83,9 @@ dependencies = [
     "PySocks==1.7.1",
 ]
 
+[project.optional-dependencies]
+formats = ["redact-secret==0.1.0b15"]
+
 [project.urls]
 Homepage = "https://github.com/Amal-David/keyleak-detector"
 Issues = "https://github.com/Amal-David/keyleak-detector/issues"

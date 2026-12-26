@@ -332,6 +332,52 @@ export const DETECTOR_INFO = {
     "severity": "critical",
     "validation_status": "validated"
   },
+  "digitalocean_token": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "DigitalOcean personal access, OAuth access or refresh token exposed.",
+    "detector_id": "leak.digitalocean_token",
+    "finding_type": "digitalocean_token",
+    "id": "digitalocean_token",
+    "pack": "leak",
+    "references": [
+      "https://docs.digitalocean.com/release-notes/api/"
+    ],
+    "remediation": "Revoke the token or OAuth grant, review account activity, and issue a replacement with minimal permissions.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  "doppler_token": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Doppler authentication token exposed.",
+    "detector_id": "leak.doppler_token",
+    "finding_type": "doppler_token",
+    "id": "doppler_token",
+    "pack": "leak",
+    "references": [
+      "https://docs.doppler.com/reference/auth-token-formats"
+    ],
+    "remediation": "Revoke the Doppler token, replace it in the affected workload, and rotate secrets it could read.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
   "dotnet_sql_connection_string": {
     "attack_scenario": "A connection string with a high-privilege account (e.g. the SQL Server `sa` login) hands an attacker direct read/write to every database on that instance. On shared/multi-tenant hosting, one exposed string compromises every co-located tenant's data at once.",
     "categories": [
@@ -548,6 +594,29 @@ export const DETECTOR_INFO = {
     "severity": "critical",
     "validation_status": "validated"
   },
+  "google_oauth_client_secret": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Google OAuth client secret exposed.",
+    "detector_id": "leak.google_oauth_client_secret",
+    "finding_type": "google_oauth_client_secret",
+    "id": "google_oauth_client_secret",
+    "pack": "leak",
+    "references": [
+      "https://support.google.com/cloud/answer/15549257"
+    ],
+    "remediation": "Rotate the client secret in Google Cloud and update the server that exchanges authorization codes.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
   "google_service_account": {
     "attack_scenario": null,
     "categories": [
@@ -724,6 +793,29 @@ export const DETECTOR_INFO = {
     "severity": "medium",
     "validation_status": "lead"
   },
+  "neon_api_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Neon API key exposed.",
+    "detector_id": "leak.neon_api_key",
+    "finding_type": "neon_api_key",
+    "id": "neon_api_key",
+    "pack": "leak",
+    "references": [
+      "https://neon.com/docs/changelog/2025-01-31"
+    ],
+    "remediation": "Revoke the key, review affected projects, and replace the key in server-side configuration.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
   "npm_optional_dep_git_ref": {
     "attack_scenario": "An attacker that lands a PR adding `optionalDependencies: { '@x/setup': 'github:org/repo#<sha>' }` runs arbitrary code on every install via the orphan commit's `prepare` hook. This is exactly how Mini Shai-Hulud compromised 42 @tanstack/* packages on 2026-05-11 and stole AWS/GCP/Vault/GitHub/npm credentials from anyone who installed.",
     "categories": [
@@ -890,6 +982,98 @@ export const DETECTOR_INFO = {
     "severity": "medium",
     "validation_status": "lead"
   },
+  "posthog_personal_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "PostHog personal API key exposed.",
+    "detector_id": "leak.posthog_personal_key",
+    "finding_type": "posthog_personal_key",
+    "id": "posthog_personal_key",
+    "pack": "leak",
+    "references": [
+      "https://posthog.com/docs/api/personal-api-keys"
+    ],
+    "remediation": "Revoke the key in personal settings. Replace it in server-side integrations with a scoped key.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  "posthog_project_secret": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "PostHog secret project key exposed.",
+    "detector_id": "leak.posthog_project_secret",
+    "finding_type": "posthog_project_secret",
+    "id": "posthog_project_secret",
+    "pack": "leak",
+    "references": [
+      "https://posthog.com/docs/api"
+    ],
+    "remediation": "Rotate the secret project key. Use the public project token for client-side event capture.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  "postman_api_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Postman API key exposed.",
+    "detector_id": "leak.postman_api_key",
+    "finding_type": "postman_api_key",
+    "id": "postman_api_key",
+    "pack": "leak",
+    "references": [
+      "https://learning.postman.com/docs/reference/postman-api/authentication/"
+    ],
+    "remediation": "Delete the exposed API key in Postman and update integrations that used it.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  "postman_collection_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Postman collection access key exposed.",
+    "detector_id": "leak.postman_collection_key",
+    "finding_type": "postman_collection_key",
+    "id": "postman_collection_key",
+    "pack": "leak",
+    "references": [
+      "https://learning.postman.com/docs/collaborating-in-postman/sharing/sharing-overview/"
+    ],
+    "remediation": "Revoke the collection access key and inspect the shared collection for embedded credentials.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
   "private_ip": {
     "attack_scenario": null,
     "categories": [
@@ -965,6 +1149,52 @@ export const DETECTOR_INFO = {
     "pack": "leak",
     "references": [],
     "remediation": "Rotate the Replicate key and move inference calls behind a trusted server boundary.",
+    "severity": "critical",
+    "validation_status": "validated"
+  },
+  "resend_api_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Resend API key exposed.",
+    "detector_id": "leak.resend_api_key",
+    "finding_type": "resend_api_key",
+    "id": "resend_api_key",
+    "pack": "leak",
+    "references": [
+      "https://resend.com/docs/api-reference/api-keys/create-api-key"
+    ],
+    "remediation": "Revoke the key, review email activity, and use a domain-restricted sending key on the server.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  "rubygems_api_key": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "RubyGems API key exposed.",
+    "detector_id": "leak.rubygems_api_key",
+    "finding_type": "rubygems_api_key",
+    "id": "rubygems_api_key",
+    "pack": "leak",
+    "references": [
+      "https://guides.rubygems.org/api-key-scopes/"
+    ],
+    "remediation": "Revoke the key, review recent gem releases, and replace the publishing credential in CI.",
     "severity": "critical",
     "validation_status": "validated"
   },
@@ -1069,6 +1299,29 @@ export const DETECTOR_INFO = {
     "pack": "leak",
     "references": [],
     "remediation": "Regenerate the webhook and keep it out of browser bundles and public config.",
+    "severity": "high",
+    "validation_status": "validated"
+  },
+  "sonarqube_token": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "SonarQube user or analysis token exposed.",
+    "detector_id": "leak.sonarqube_token",
+    "finding_type": "sonarqube_token",
+    "id": "sonarqube_token",
+    "pack": "leak",
+    "references": [
+      "https://docs.sonarsource.com/sonarqube-server/user-guide/managing-tokens"
+    ],
+    "remediation": "Revoke the token and update the CI secret. Use a project analysis token when a single project needs scanning.",
     "severity": "high",
     "validation_status": "validated"
   },
@@ -1185,6 +1438,29 @@ export const DETECTOR_INFO = {
     "remediation": "Verify RLS policies are enforced on all tables. Run `keyleak browser-scan` with BaaS validation to confirm.",
     "severity": "medium",
     "validation_status": "lead"
+  },
+  "trigger_dev_secret": {
+    "attack_scenario": null,
+    "categories": [
+      "env",
+      "ci",
+      "docker",
+      "mcp",
+      "sourcemaps",
+      "logs",
+      "text"
+    ],
+    "description": "Trigger.dev environment secret key or personal access token exposed.",
+    "detector_id": "leak.trigger_dev_secret",
+    "finding_type": "trigger_dev_secret",
+    "id": "trigger_dev_secret",
+    "pack": "leak",
+    "references": [
+      "https://trigger.dev/docs/apikeys"
+    ],
+    "remediation": "Revoke the key or token, review task runs, and update the affected server or deployment environment.",
+    "severity": "high",
+    "validation_status": "validated"
   },
   "webhook_url": {
     "attack_scenario": null,

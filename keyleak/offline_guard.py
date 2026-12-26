@@ -87,6 +87,7 @@ def uninstall_socket_block() -> None:
 
 
 KNOWN_EGRESS_TARGETS: List[str] = [
+    "the public npm registry (authorized npm: targets for keyleak inspect only)",
     "the URL passed to `keyleak scan` (only when `--offline` is OFF)",
     "GitHub-token-revocation endpoint (Wave 3.3 `keyleak diff --revoke` only)",
     "OSV.dev + OpenSSF malicious-packages feeds (Wave 3.2 `keyleak feed sync` only)",
