@@ -9,6 +9,28 @@ The portable [KeyLeak skill](../skills/keyleak/SKILL.md) can review these artifa
 It is distributed in the repository; installing the Python package does not
 install a skill into an agent host.
 
+## Guard JSON Lines
+
+`keyleak guard` consumes UTF-8 standard input and flushes one JSON object per event on stdout. Diagnostics go to stderr. The reader considers each line independently, including a final line without a newline. An open producer must flush a newline before an alert can appear. Use `local` for evidence split across lines, such as a multi-line PEM key.
+
+| Event | Fields and meaning |
+| --- | --- |
+| `finding` | One-based `line`, registry `detector_id` and `severity`. Look up the ID with `keyleak explain`. |
+| `gap` | A fixed `reason` and, when applicable, the affected `line`. Each gap makes coverage incomplete. |
+| `summary` | At EOF, `lines`, emitted `findings`, number of `gaps`, `coverage` and Boolean `threshold_met`. |
+
+Examples from a single stream
+
+```jsonl
+{"event":"finding","line":2,"detector_id":"leak.context_credential","severity":"medium"}
+{"event":"gap","line":3,"reason":"record_too_large"}
+{"event":"summary","lines":3,"findings":1,"gaps":1,"coverage":"incomplete","threshold_met":false}
+```
+
+Records over 64 KiB excluding the line ending are skipped. Subsequent records keep their line numbers. Invalid UTF-8 is scanned with replacement characters and produces an `invalid_utf8` gap. Other reasons are `empty_input`, `format_check_failed` and `finding_limit` (more than 100 findings in one line). No record text, file name, evidence snippet, secret or fingerprint is included in these events.
+
+The default threshold is high. To make model leads affect the exit code, pass `--fail-on medium`. At EOF the process exits 2 for any gap or threshold hit and 0 otherwise. An I/O or setup failure exits 1. If the pipeline stops without a summary, treat it as incomplete.
+
 ## Native JSON version 1
 
 New Python reports include these envelope fields. Existing finding and scan

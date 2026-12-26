@@ -2,13 +2,16 @@
 
 Use this guide to pick a scan, try the local build checks on a fictional `ABCapp`, and understand what a clean or incomplete result means. The example key below is a synthetic detector test string, not a credential; the sample never calls a provider or contacts a real site.
 
-The commands in this guide are available in KeyLeak 0.9.1 and current source checkouts. Older installed releases may not include every flag shown here.
+This guide covers the current source checkout. The published 0.9.1 CLI predates `inspect`, `guard` and the optional classifier.
 
 ## Choose a scan
 
 | Goal | Command | What it does |
 | --- | --- | --- |
 | Check a repository before shipping | `poetry run keyleak local <repo>` | Reads local files; makes no network requests. |
+| Watch logs from a process you control | `poetry run keyleak --offline guard --context-model` | Reads stdin and emits metadata-only JSON Lines while the producer is still running. |
+| Check an APK, IPA, npm tarball or local binary | `poetry run keyleak --offline inspect <file>` | Reads supported files and shows incomplete coverage. |
+| Check an authorized public npm release | `poetry run keyleak inspect npm:@scope/name@1.2.3 --authorized` | Downloads one release and verifies the archive against registry metadata. |
 | Include installed JavaScript dependencies | Add `--scan-node-modules` | Checks bounded dependency source files for known fingerprints and a suspicious credential-read/network/persistence pattern. It does not run install scripts. |
 | Include the built frontend | Add `--scan-dist` | Scans the repository’s root `dist/` output and local source maps. This is opt-in. |
 | Check one owned running page | `poetry run keyleak browser-scan <authorized-url>` | Opens one page with Playwright and inspects browser-visible content and requests. |
@@ -205,10 +208,10 @@ keyleak archive release.zip --scan-binaries --out release-report.json
 `--scan-node-modules` checks JavaScript and TypeScript source; `--scan-dist`
 includes root `dist/` build output. `--scan-binaries` checks printable strings
 in supported executables and binary members of ZIP/tar archives, with bounded
-common decoding and nested archive traversal. APK and IPA files are ZIP containers;
-DEX and mobile resource semantics remain unsupported. The scanner does not execute
-artifacts; encrypted and runtime-assembled secrets can be missed. Limits and unsupported scope are reported
-as incomplete coverage, never as a clean result. See the [binary guide](BINARY_ARTIFACT_SCANNING.md)
+common decoding and nested archive traversal. APK and IPA files are ZIP containers.
+KeyLeak reads standard Android DEX string tables. It does not interpret bytecode
+or parse compiled mobile resources. Encrypted and runtime-assembled secrets can be missed.
+When a limit prevents scanning, the report marks coverage incomplete. See the [binary guide](BINARY_ARTIFACT_SCANNING.md)
 for supported formats, caps, and output examples.
 
 Full site scans can use crt.sh, DNS, and installed `subfinder` / `amass` for
@@ -218,6 +221,66 @@ supported. `KEYLEAK_NO_AUTO_INSTALL=1` or `KEYLEAK_MANAGED_INSTALL=1` vetoes
 installation even with explicit consent. `keyleak doctor` reports available
 discovery tools. See [distribution readiness](DISTRIBUTION.md) for the
 migration note and package-manager contract.
+
+## Watch logs and exported text
+
+For a live service you operate, read only a log you are authorized to review.
+
+```bash
+tail -n 0 -F service.log | keyleak --offline guard --context-model
+```
+
+The guard alerts as lines arrive. A continuous stream has no final gate result until EOF. Downstream consumers can react to individual `finding` or `gap` events. For a finite CI log, use
+
+```bash
+keyleak --offline guard --context-model --fail-on medium < build.log > alerts.jsonl
+```
+
+The alerts file contains no input text. The original log is unchanged. Check both the process exit and the final summary. See [JSONL fields and limits](REPORT_FORMAT.md#guard-json-lines).
+
+## Choose a text scan
+
+The default leak rules stay enabled in all four modes. Extra checks apply to text files and reconstructed source maps. They do not run inside the browser extension or on binary strings.
+
+| Options for local, inspect or guard | Best use |
+| --- | --- |
+| Neither | Check a build with KeyLeak's existing rules and no optional dependency. |
+| `--context-model` | Review free-form text, application-specific tokens, passwords and short codes. |
+| `--provider-formats` | Add a local check for recognized provider formats. |
+| `--provider-formats --context-model` | Review provider credentials plus passwords, phrases and short authentication codes. |
+
+Install the optional formats extra in the same Python environment as KeyLeak. From this checkout, run
+
+```bash
+python -m pip install '.[formats]'
+keyleak --offline local . --provider-formats --context-model --json
+keyleak --offline inspect release.apk --provider-formats --context-model --fail-on medium
+```
+
+The extra pins the [Redact Secret Python binding](https://github.com/redact-secret/redact-secret/tree/main/bindings/python) at 0.1.0b15. Without that package, requesting the check fails before any download. The binding consumes local text and returns match ranges. KeyLeak omits its generic-token and bearer-token categories, keeps native KeyLeak findings, and redacts each additional hit. A checker error leaves earlier findings visible and marks coverage incomplete.
+
+With both options, the classifier uses a lower decision margin of 0.5 within the narrower password and code contexts. This avoids treating every malformed provider token as another generic hit. It can miss undocumented application tokens. Use the model alone to check those. Redact Secret also maintains the Credential Evidence benchmark, so measurements made with the extra reflect shared provider-format knowledge.
+
+## Optional local context model
+
+```bash
+keyleak --offline local . --context-model --json
+keyleak --offline inspect package.tgz --context-model --fail-on medium
+```
+
+The rules run first. The classifier checks likely tokens, quoted phrases and short codes with authentication context. It uses character counts, entropy and nearby text. It adds medium-severity `leak.context_credential` leads. It cannot lower, remove or confirm an existing rule match. The default high threshold still applies unless you change it.
+
+The wheel includes 26,562 bytes of numeric tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. The report records `egemma-gbt-v2` in the scan manifest and preserves the flag in the retest command.
+
+The training script uses the CC0 eGemma synthetic dataset revision linked below. It excludes 43 training rows with values also labelled in the test set. It reserves about one fifth of the remaining snippets for validation by hashing the full text. The trainer adds 300 pairs that put identical synthetic strings in credential and public identifier fields. It fits 96 depth-four boosted trees on 13,721 candidates. At the selected decision margin of 1.5, the validation split yielded 247 true and 11 false candidate matches. The script checks the exported model against the fitted classifier before writing any weights.
+
+## Compare secret scanners
+
+The [benchmark report](benchmarks/README.md) includes input revisions, precision and recall by corpus, model and rules comparisons, live pipe measurements and commands to reproduce the results. Run from a checkout with the desired extras installed.
+
+For a prepared, obfuscated [CredData](https://github.com/Samsung/CredData) checkout, use `python scripts/benchmark_secrets.py --creddata /path/to/CredData`. The runner expects `meta` and `data` together. It scores `LineStart`, treats T as positive and F or X as negative, and gives T priority on mixed lines. It counts unlabelled predictions separately. This differs from Samsung's scoring protocol.
+
+To compare two wheels that both implement `inspect`, install them into separate Python environments and run `python scripts/benchmark_inspect.py /path/to/before/bin/python /path/to/after/bin/python`. The script alternates build order for five rounds, verifies canary positions and requires complete coverage. Add `--text` for synthetic JavaScript and log files if both wheels support the classifier.
 
 ## Findings, verdicts, and exit codes
 

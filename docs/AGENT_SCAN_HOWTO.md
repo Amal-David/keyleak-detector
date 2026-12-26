@@ -10,6 +10,19 @@ patterns that trip up a naive read of the output.
 > sends *active* probes to detected Supabase/Firebase endpoints. Treat it like any
 > other active security tool.
 
+## Local checks before sharing an artifact
+
+From this source checkout, use the smallest command that covers the input. For a transcript or diagnostic ZIP you have permission to review, try
+
+```bash
+poetry run keyleak --offline guard --context-model --fail-on medium < session.log
+poetry run keyleak --offline inspect diagnostics.zip --context-model --json
+```
+
+The first command streams alert metadata and never forwards the original lines. The second reports locations in the package. Look for a final summary or complete coverage, check every gap and keep the original input private. For possible model findings use `keyleak explain leak.context_credential`. Only an authorized operator can decide whether to share the source material.
+
+See the [input and output limits](REPORT_FORMAT.md#guard-json-lines) and [model measurements](benchmarks/README.md).
+
 ---
 
 ## TL;DR — the comprehensive live scan

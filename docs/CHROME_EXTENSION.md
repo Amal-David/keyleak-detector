@@ -7,6 +7,12 @@ origin. `nativeMessaging` is used for explicit full scans through the installed
 local helper; it sends fixed lifecycle actions, a startup challenge, and local
 proof, not page URLs or scan data.
 
+This checkout adds the same provider rules as the CLI for DigitalOcean,
+Doppler, Google OAuth, Neon, PostHog, Postman, Resend, RubyGems, SonarQube
+and Trigger.dev. The optional Python classifier and native formats library
+do not run in the extension. For release archives or live process logs, see
+the [CLI workflows](SCANNER_WORKFLOWS.md).
+
 - [Install the published Chrome Web Store extension](https://chromewebstore.google.com/detail/keyleak-detector/ildodbfchnbmndkcijllpmihcbfchgdl) (listing version **1.2.0**).
 - [Download the extension ZIP](https://github.com/Amal-David/keyleak-detector/releases/latest) from the assets of the latest GitHub release. To test a version that is not released yet, load `extension/` from a source checkout. This ZIP is available for unpacked testing; it has not been submitted to the store listing.
   The native-host installer needs a source checkout and cannot discover a ZIP unpacked

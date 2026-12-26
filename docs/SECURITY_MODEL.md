@@ -12,6 +12,16 @@ KeyLeak Detector is designed to be local-first. The safest way to use it is on y
 
 The project does not require a hosted service for scanning.
 
+## Local streams and release packages
+
+`guard` reads one line at a time from stdin, emits only alert metadata and keeps no history. It never forwards the input. Logs already written to disk, displayed in a terminal or uploaded by the producer are outside its control. Do not use it as a filter that forwards clean copies. Treat gaps and a missing final summary as incomplete coverage.
+
+`--context-model` loads numeric decision trees from the package. It evaluates local text without sending input for inference. The optional `--provider-formats` extra runs a pinned native library in the same process. It sees the text it scans. Neither mode tries credentials against a provider.
+
+`inspect` reads local archives through temporary snapshots and extraction directories. That means unredacted package contents may exist temporarily on local storage. Use an appropriately protected temporary directory. The scanner does not install or execute the package.
+
+An `npm:` target with `--authorized` discloses the package name and requested version to the public npm registry. The client rejects redirects and verifies the archive against the SHA-512 digest from that same registry. This detects transfer mismatches but cannot establish publisher trust. `--offline` refuses registry targets. For private packages use a local tarball.
+
 ## Authenticated Scans
 
 Authenticated scans can reveal issues that unauthenticated scans cannot, but they also carry more risk.

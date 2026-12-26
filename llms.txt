@@ -23,6 +23,8 @@ Focused repository workflows:
 
 ## Documentation
 - [Setup and usage](README.md)
+- [Stream alerts, release inspection and scan options](docs/SCANNER_WORKFLOWS.md)
+- [Synthetic benchmark results and reproduction instructions](docs/benchmarks/README.md)
 - [Report format](docs/REPORT_FORMAT.md)
 - [Flow audit and ecosystem survey](docs/AGENT_INTEGRATION_AUDIT.md)
 

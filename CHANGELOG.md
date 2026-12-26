@@ -6,6 +6,17 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `keyleak guard` reads UTF-8 records from a pipe, emits JSONL alerts without source text, and reports skipped records and gate status at EOF.
+- `keyleak inspect` scans local release packages and authorized public npm releases. It verifies npm integrity before unpacking, never runs install hooks and reports incomplete coverage.
+- `local`, `guard` and `inspect` accept an offline context classifier and an optional Redact Secret format checker. See the [benchmark methods and results](docs/benchmarks/README.md).
+- The CLI, browser app and Chrome extension recognize 12 additional credential formats across ten providers.
+
+### Changed
+
+- Binary scanning reads supported Android DEX string tables and accepts individual binaries up to 32 MiB within the 100 MiB aggregate limit. Nested ZIP-based packages use the shared archive budgets.
+
 ## [0.9.1] — 2026-12-25
 
 A fix release: reports could show keys and passwords from the text around a

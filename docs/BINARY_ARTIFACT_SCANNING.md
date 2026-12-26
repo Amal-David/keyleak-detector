@@ -4,6 +4,31 @@ Use `--scan-binaries` when you want KeyLeak to look for printable secrets in a r
 
 The flag and output shape shown here describe the PR source checkout; an installed release may not include them yet. For local dependency/build, browser, site, and extension workflows, see the [scanner workflows guide](SCANNER_WORKFLOWS.md).
 
+## Inspect a release
+
+Use the source checkout to check software you own or have permission to inspect.
+
+```bash
+keyleak --offline inspect release.apk --json
+keyleak --offline inspect package.tgz --sarif
+keyleak inspect npm:@scope/name@1.2.3 --authorized
+```
+
+`inspect` runs the launch-gate leak rules on local files, directories and release archives. It checks packaged JavaScript in `package/dist`, includes supported dependency sources and keeps findings from test and example paths. It never installs dependencies, executes the inspected software or sends detected credentials for validation.
+
+| Input | Recognized suffixes |
+| --- | --- |
+| General and npm archives | `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz` |
+| Android and iOS | `.apk`, `.aab`, `.aar`, `.ipa` |
+| Python, Java and .NET | `.whl`, `.jar`, `.war`, `.ear`, `.nupkg` |
+| Editor and browser add-ons | `.vsix`, `.xpi` |
+
+All ZIP-based formats use the same extraction limits, including a JAR inside a WAR. A finding such as `service.war!/WEB-INF/lib/core.jar!/app.properties` identifies the nested file to check. KeyLeak examines supported members. It does not resolve external dependencies, execute bytecode or emulate the runtime.
+
+Only `npm:` selects the public npm registry. The registry sees the package name and version. Without a version, KeyLeak resolves `latest` and pins the release in the report and retest command. A scan accepts at most 2 MiB of metadata and 100 MiB of compressed package data. It requires a matching name, version, canonical registry URL and SHA-512 integrity value. It refuses redirects and ignores ambient registry and proxy credentials. Put `--proxy URL` before `inspect` to route the download through a proxy. Supply the proxy again when retesting. Use a local tarball for private packages or offline work.
+
+The default report shows redacted findings, locations and scan limits. Add `--json`, `--html`, `--markdown` or `--sarif` for export. An exit code of 2 indicates incomplete coverage or a finding at or above `--fail-on` (default `high`). Invalid inputs and failed downloads return 1. A zero exit applies only to the selected checks. Static scans can miss encrypted or runtime-assembled secrets.
+
 ## Create a small local test release
 
 From the source checkout, install dependencies once if needed:
@@ -77,7 +102,9 @@ ELF32/64 headers and bounded section ranges provide class, byte order, machine I
 
 ## Read coverage and repeat the same scan
 
-`coverage` counts attempted/completed checks, failures, and skips. `inventory` separately counts discovered files, selected files, nested containers, unsupported files, intentional exclusions, and excluded directories. Counts do not include unseen files inside excluded directories. Unsupported selected binary inputs and empty binary scope return incomplete coverage and exit `2`. DEX, binary Android resources, and generic XML/plist resources are not semantic mobile analysis; APK/IPA support covers selected container members only.
+`coverage` counts attempted and completed checks, failures and skips. `inventory` counts discovered files, selected files, nested containers, unsupported files, intentional exclusions and excluded directories. Counts omit unseen files inside excluded directories. Unsupported selected binary inputs and empty binary scope return incomplete coverage and exit `2`.
+
+For standard little-endian Android DEX versions 035 and 037–040, KeyLeak reads the string ID table and checks printable ASCII spans in modified UTF-8 strings. Findings include the string index and byte offset inside the uncompressed DEX member. The scanner does not interpret instructions or reconstruct strings assembled by code. It does not parse compiled Android resources or binary property lists. Unsupported versions, invalid string offsets and truncated strings require review.
 
 Text, Markdown, HTML, JSON, and SARIF preserve coverage. A complete zero-finding local result is labeled **No findings in selected checks**; the machine status remains `SAFE_TO_SHIP` for compatibility. The result is scoped to the declared extraction methods and limits.
 
@@ -109,9 +136,9 @@ The archive output is a version-2 integrity envelope. Its `report.findings` reta
 
 The scanner hashes and scans bounded temporary archive snapshots so the input digest describes the archive bytes analyzed. `input_artifact` identifies the root archive, while the manifest identifies scanned members and nested containers. Version 2 binds the entire report and envelope metadata, including coverage and retest configuration. Set `KEYLEAK_COC_KEY` to authenticate the envelope with HMAC; without it, the envelope is hash-only and cannot prove who produced it. `verify_envelope(..., require_signature=True)` rejects unsigned results. Shipped version-1 envelopes remain verifiable under their narrower, findings-only integrity contract. Neither format establishes external provenance or legal admissibility.
 
-Work is bounded: at most 10 MiB per binary file, 1,000 files and 100 MiB of
+The scanner checks at most 32 MiB per binary file, 1,000 files and 100 MiB of
 binary input per scan, and 10,000 findings across binary artifacts per scan.
-Each artifact also has a 50 MiB string-extraction-work limit, a 1 billion
+Each artifact also has a 160 MiB string-extraction-work limit, a 1 billion
 detector-input-unit limit (printable characters multiplied by active detectors),
 and a 100,000-run limit. Decoding permits 10,000 candidates and 10 MiB of
 encoded candidate work per binary; ELF metadata permits 4,096 section headers.

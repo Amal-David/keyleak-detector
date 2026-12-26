@@ -17,6 +17,16 @@ Each detector needs:
 
 Local file detectors live in `keyleak/detectors.py`.
 
+If the format identifies a provider secret, register its canonical ID in
+`PROVIDER_TOKEN_DETECTORS` so URL redaction, documentation handling and
+extension header checks agree. Include a benign public sibling where applicable.
+
+The optional `_LITERALS` entry speeds up checks on large ASCII inputs. Each
+possible match must contain at least one of those lowercase strings after
+case folding. If that guarantee is uncertain, leave the rule out of the table.
+The scanner will run the full pattern. Exercise long inputs in the regression
+tests whenever an entry changes.
+
 ## Quality Bar
 
 Good detectors:
