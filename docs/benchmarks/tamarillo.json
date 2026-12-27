@@ -1,0 +1,121 @@
+{
+  "files": 303,
+  "unit": "document",
+  "positive_files": 166,
+  "keyleak": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 303,
+      "completed": 303,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 117,
+    "fp": 2,
+    "fn": 49,
+    "tn": 135,
+    "unlabelled": 0,
+    "precision": 0.9831932773109243,
+    "recall": 0.7048192771084337,
+    "f1": 0.8210526315789474
+  },
+  "keyleak_model": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 303,
+      "completed": 303,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, local context model on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 117,
+    "fp": 5,
+    "fn": 49,
+    "tn": 132,
+    "unlabelled": 0,
+    "precision": 0.9590163934426229,
+    "recall": 0.7048192771084337,
+    "f1": 0.8125,
+    "model": "egemma-gbt-v2"
+  },
+  "keyleak_formats": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 303,
+      "completed": 303,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, Redact Secret provider formats on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 119,
+    "fp": 2,
+    "fn": 47,
+    "tn": 135,
+    "unlabelled": 0,
+    "precision": 0.9834710743801653,
+    "recall": 0.7168674698795181,
+    "f1": 0.8292682926829268,
+    "formats": "redact-secret==0.1.0b15"
+  },
+  "keyleak_combined": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 303,
+      "completed": 303,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, Redact Secret provider formats on text only, local context model on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 119,
+    "fp": 2,
+    "fn": 47,
+    "tn": 135,
+    "unlabelled": 0,
+    "precision": 0.9834710743801653,
+    "recall": 0.7168674698795181,
+    "f1": 0.8292682926829268,
+    "model": "egemma-gbt-v2",
+    "formats": "redact-secret==0.1.0b15"
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "tp": 110,
+    "fp": 0,
+    "fn": 56,
+    "tn": 137,
+    "unlabelled": 0,
+    "precision": 1.0,
+    "recall": 0.6626506024096386,
+    "f1": 0.7971014492753623
+  },
+  "credsweeper": {
+    "version": "CredSweeper 1.5.9",
+    "tp": 112,
+    "fp": 0,
+    "fn": 54,
+    "tn": 137,
+    "unlabelled": 0,
+    "precision": 1.0,
+    "recall": 0.6746987951807228,
+    "f1": 0.8057553956834532
+  },
+  "corpus": "tamarillo",
+  "input_sha256": "5b60802dbe64eb0f2a4cee69aa417f5d3b9d26a2b734cedb826a7328550a931a"
+}

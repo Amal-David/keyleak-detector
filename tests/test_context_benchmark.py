@@ -7,8 +7,10 @@ import sys
 import tempfile
 import unittest
 
-from scripts.benchmark_cases import assignments, transfer
-from scripts.benchmark_context import FROZEN_SHA256, SEED, Record, byte_span, challenge, fingerprint, measure
+from scripts.benchmark_cases import assignments, holdout, public, transfer
+from scripts.benchmark_context import (
+    FROZEN_SHA256, SEED, Record, byte_span, challenge, fingerprint, measure, transitions,
+)
 
 
 class ChallengeTest(unittest.TestCase):
@@ -17,6 +19,7 @@ class ChallengeTest(unittest.TestCase):
         self.assertEqual(fingerprint(rows), FROZEN_SHA256['context'])
         self.assertEqual(fingerprint(assignments.assignment_cases(Record)), FROZEN_SHA256['assignments'])
         self.assertEqual(fingerprint(transfer.generate()), FROZEN_SHA256['transfer'])
+        self.assertEqual(fingerprint(holdout.generate(Record)), FROZEN_SHA256['holdout'])
         self.assertNotEqual(fingerprint(rows), fingerprint(list(challenge(SEED + 1))))
         self.assertEqual(Counter(r.kind for r in rows), dict(positive=320, control=320, ambiguous=30))
         self.assertEqual(len({r.text for r in rows}), len(rows))
@@ -51,6 +54,30 @@ class ChallengeTest(unittest.TestCase):
                          {'ambiguous': 1, 'ambiguous_alerts': 1})
         self.assertEqual(measure(Record('unit', 'control', 'abcd'), spans),
                          {'control': 1, 'control_alerts': 1})
+
+    def test_equal_totals_cannot_hide_lost_targets_and_new_control_alarms(self):
+        row = Record('test', 'positive', 'abcdefghij', ((0, 4), (6, 10)))
+        before, after = [], []
+        measure(row, {(0, 4)}, before)
+        measure(row, {(6, 10)}, after)
+        changes = transitions(''.join(before) + 'QA', ''.join(after) + 'AQ')
+        self.assertEqual(changes, {'exact_gained': 1, 'exact_lost': 1, 'complete_lost': 1,
+                                   'new_alarms': 1, 'cleared_alarms': 1})
+        self.assertEqual(transitions('E', 'C')['exact_lost'], 1)
+        self.assertEqual(transitions('C', 'P')['complete_lost'], 1)
+        for invalid in ('', 'P', 'X'):
+            with self.assertRaises(ValueError):
+                transitions(invalid, 'A')
+        with self.assertRaises(ValueError):
+            transitions('E', 'X')
+
+    def test_external_suites_reject_unknown_bytes_before_parsing_or_opening_paths(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = Path(root) / 'input'
+            source.write_text('{"files":[{"path":"missing"}]}')
+            for name in public.DIGESTS:
+                with self.assertRaisesRegex(ValueError, "revision"):
+                    list(public.documents(name, source))
 
 
 class ExperimentBoardTests(unittest.TestCase):

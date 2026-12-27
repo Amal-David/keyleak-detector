@@ -66,11 +66,13 @@ The model runs on text, including reconstructed source maps. The browser app, Ch
 
 ## Measured results
 
-The optional 26,562-byte model now covers more of a credential when punctuation or padding appears inside quotes. On [600 synthetic assignments](docs/benchmarks/README.md#complete-credential-matches), complete matches rose from **220 to 396**. Both versions flagged 8 of 600 matched controls. A broader test of configuration, messages and source code stayed at 215 of 504. The model weights are unchanged.
+The optional 26,562-byte model can now recognize credentials in typed assignments, dictionary writes, setters, unquoted configuration, XML and multilingual password labels. On an [independently generated test](docs/benchmarks/README.md#complete-credential-matches), exact matches rose from **203 to 239 of 576**, with the same eight alerts on 720 controls. On 600 development assignments, exact matches rose from 396 to 539. The model weights are unchanged.
+
+The [public benchmark comparison](docs/benchmarks/README.md#independent-document-tests) also shows the limits of a document score. KeyLeak with the model flagged all 28 positive Weio documents, but only 18 matches had exact boundaries. On Tamarillo, enabling both optional checks found 317 of 497 exact spans. Neither public exact-match score improved in this revision.
 
 Two improvements also work with rules alone. [Offline coverage tests](docs/benchmarks/README.md#release-and-log-coverage) found the expected credential in all 18 ZIP locations and all 23 test strings split by terminal colors. Use `inspect` on the archive you ship and `guard` on the log stream you produce.
 
-On [3,851 synthetic snippets](docs/benchmarks/README.md), the built-in rules found 276 of 2,144 positive lines. Adding the context model found 1,187, with 18 alerts on 6,146 negative lines. **957 positive lines were still missed.** These line-level results describe one dataset and include no live credential verification.
+On [3,851 synthetic snippets](docs/benchmarks/README.md), the built-in rules found 276 of 2,144 positive lines. Adding the context model found 1,208, with 18 alerts on 6,146 negative lines. **936 positive lines were still missed.** These line-level results describe one dataset and include no live credential verification.
 
 ## Pick a way to run it
 

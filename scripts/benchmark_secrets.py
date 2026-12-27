@@ -10,9 +10,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.benchmark_cases import public
 
-def score(labels, predictions):
+
+def score(labels, predictions, *, file_level=False):
     hits = set(predictions)
+    if file_level:
+        hits = {(path, 1) for path, _ in hits}
     positives = {key for key, value in labels.items() if value}
     negatives = labels.keys() - positives
     tp, fp = len(hits & positives), len(hits & negatives)
@@ -74,10 +79,14 @@ def run(command, *, statuses=(0,)):
     return result.stdout.decode("utf-8").strip()
 
 
-def compare(root, labels, *, context_model=False, provider_formats=False):
+def compare(root, labels, *, context_model=False, provider_formats=False, file_level=False):
     if not labels:
         raise ValueError("Empty benchmark")
-    result = {"labelled_lines": len(labels), "files": len({path for path, _ in labels})}
+    result = {"files": len({path for path, _ in labels})}
+    if file_level:
+        result.update(unit="document", positive_files=sum(labels.values()))
+    else:
+        result["labelled_lines"] = len(labels)
     failures = (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError)
     modes = {"keyleak": []}
     if context_model:
@@ -93,7 +102,7 @@ def compare(root, labels, *, context_model=False, provider_formats=False):
             report = json.loads(run(command, statuses=(0, 2)))
             predictions = [(Path(f["source"]), f["evidence"]["line"]) for f in report["findings"]]
             result[name] = dict(version=report["scanner_version"], coverage=report["coverage"],
-                                **score(labels, predictions))
+                                **score(labels, predictions, file_level=file_level))
             if "--context-model" in flags:
                 result[name]["model"] = report["scan_manifest"]["options"]["context_model"]
             if "--provider-formats" in flags:
@@ -107,7 +116,7 @@ def compare(root, labels, *, context_model=False, provider_formats=False):
                                  "--report-format", "json", "--report-path", "-"]))
         result["gitleaks"] = dict(version=version, **score(labels, (
             (root / f["File"], f["StartLine"]) for f in report
-        )))
+        ), file_level=file_level))
     except failures as exc:
         result["gitleaks"] = {"error": type(exc).__name__}
 
@@ -119,7 +128,7 @@ def compare(root, labels, *, context_model=False, provider_formats=False):
         report, _ = json.JSONDecoder().raw_decode(output)
         result["credsweeper"] = dict(version=version, **score(labels, (
             (root / line["path"], line["line_num"]) for f in report for line in f["line_data_list"]
-        )))
+        ), file_level=file_level))
     except failures as exc:
         result["credsweeper"] = {"error": type(exc).__name__}
     return result
@@ -133,17 +142,33 @@ def main():
     corpus.add_argument("--egemma", type=Path, help="Synthetic eGemma JSONL with labelled spans")
     corpus.add_argument("--pstu", type=Path, help="PSTU synthetic JSONL, credential rows only")
     corpus.add_argument("--creddata", type=Path, help="Prepared CredData root with data/ and meta/")
+    for name in public.DIGESTS:
+        corpus.add_argument("--" + name, type=Path, help="Pinned synthetic corpus, scored by document")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         snippets = args.egemma or args.pstu
-        if snippets:
+        external = next((name for name in public.DIGESTS if getattr(args, name)), None)
+        if external:
+            root = Path(tmp).resolve()
+            labels = {}
+            # Give all tools identical text with no hints from folder names or file suffixes.
+            for index, (_, text, positive, _) in enumerate(public.documents(external, getattr(args, external))):
+                path = root / f"{index}.txt"
+                path.write_bytes(text.encode("utf-8"))
+                labels[path, 1] = positive
+        elif snippets:
             root = Path(tmp).resolve()
             labels = stage_snippets(snippets, root, pstu=bool(args.pstu))
         else:
             root = args.creddata.resolve() / "data"
             labels = creddata_labels(root.parent)
-        result = compare(root, labels, context_model=args.context_model, provider_formats=args.provider_formats)
-        if snippets:
+        result = compare(root, labels, context_model=args.context_model, provider_formats=args.provider_formats,
+                         file_level=bool(external))
+        if external:
+            result.update(corpus=external, input_sha256=public.DIGESTS[external])
+            if external == "javad":
+                result["files_sha256"] = public.FILE_DIGEST
+        elif snippets:
             result["corpus"] = "PSTU credentials" if args.pstu else "eGemma"
             result["input_sha256"] = hashlib.sha256(snippets.read_bytes()).hexdigest()
         else:

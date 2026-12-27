@@ -21,12 +21,23 @@ _OPAQUE = re.compile(r"[0-9][a-zA-Z]|[!#$%~*+]")
 _ENV_REFERENCE = re.compile(r"(?:process|import\.meta)\.env\.[A-Za-z_]\w*")
 _ENV_VARIABLE = re.compile(r"(?:\$[A-Z][A-Z0-9]*_[A-Z0-9_]+|%[A-Z][A-Z0-9]*_[A-Z0-9_]+%)")
 _ENV_LOOKUP = re.compile(r"""(?:\b(?:getenv|env)\s*\(|\b(?:env|environ|ENV)\s*\[)\s*["']$""")
-_QUOTED_START = re.compile(r"""[:=][ \t]{0,8}["'\x60]""")
+_QUOTED_START = re.compile(r"""[:=(,][ \t]{0,8}["'\x60]""")
 _LITERAL_FIELD = re.compile(
-    r"""(?:password|passwd|passphrase|pwd|token|secret|psk|(?:api|access|private|signing)[_-]?key)["'\x60]?\s*$""",
+    r"""(password|passwd|passphrase|pwd|token|secret|psk|(?:api|access|private|signing)[_-]?key)"""
+    r"""(?:["'\x60]\]?)?(?:[ \t]*:[ \t]*(?:string|str))?[ \t]*$""",
     re.I,
 )
 _QUOTED_VALUE = re.compile(r"""[^\s"'\\$\x60{}<>]{6,160}(?=["'\x60])""")
+_CONFIG_START = re.compile(r"^[ \t]*(?:export[ \t]+)?([a-zA-Z_][\w.-]{0,79})[ \t]*[:=][ \t]*", re.M)
+_CONFIG_VALUE = re.compile(r"[\w!#%*+./?@^~=-]{12,160}(?=[ \t]*(?:[ \t][#;][^\n]*)?\r?$)", re.M)
+_SETTER = re.compile(r"""(?:put|set)(?:String)?\s*\(\s*["'][\w.-]*$""", re.I)
+_XML_FIELD = re.compile(r"<([\w.-]{1,80})>")
+_XML_VALUE = re.compile(r"""[^\s'"<>\\{}$]{6,160}(?=</)""")
+_PROSE = re.compile(
+    r"(?:contraseña|senha|passwort|mot de passe|пароль|密码|パスワード|şifre)"
+    r"(?:[ \t]+\w{1,16}){0,2}[ \t]*[:：=][ \t]*", re.I,
+)
+_PROSE_VALUE = re.compile(r"""[^\s'"<>\\{}$]{8,96}(?=[ \t\r\n]|$)""")
 _CODE = re.compile(
     r"(?<![a-z])(?:pin|otp|totp|passcode|password|2fa|mfa)(?![a-z])|"
     r"(?:one[ -]?time|two[ -]?factor|verification|backup|recovery|login|access|unlock|security)"
@@ -116,16 +127,57 @@ def _quoted_assignments(text):
     for opening in _QUOTED_START.finditer(text):
         start = opening.end()
         # Bare "key" and "code" also name cache entries and build metadata.
-        if not _LITERAL_FIELD.search(text, max(0, start - 36), opening.start()):
+        field = _LITERAL_FIELD.search(text, max(0, start - 48), opening.start())
+        if not field:
+            continue
+        separator = opening[0][0]
+        if separator == "(" and text[max(0, field.start() - 3):field.start()].lower() != "set":
+            continue
+        if separator == "," and not _SETTER.search(text, max(0, start - 96), field.end(1)):
             continue
         value = _QUOTED_VALUE.match(text, start)
         if not value or text[value.end()] != text[start - 1] or value[0].lower().startswith(("http:", "https:", "data:")):
             continue
-        # Preserve the normal candidate gate, including the authentication
-        # cue required for short numbers, when it already owns this span.
-        token = ordinary.match(text, start)
-        if not token or token.end() < value.end():
-            yield value
+        if separator in "(," or "]" in field[0] or ":" in field[0]:
+            if not _PUBLIC.search(text[max(0, start - 36):start]):
+                yield value, field[1]
+        else:
+            # Keep the normal candidate gate for ordinary quoted assignments.
+            token = ordinary.match(text, start)
+            if not token or token.end() < value.end():
+                yield value, None
+
+
+def _config_assignments(text):
+    if "=" not in text and ":" not in text:
+        return
+    for opening in _CONFIG_START.finditer(text):
+        field = _LITERAL_FIELD.search(opening[1])
+        if not field or _PUBLIC.search(opening[0]):
+            continue
+        value = _CONFIG_VALUE.match(text, opening.end())
+        if value and re.search("[a-zA-Z]", value[0]) and re.search("[0-9]", value[0]):
+            yield value, field[1]
+
+
+def _xml_assignments(text):
+    if "</" not in text:
+        return
+    for opening in _XML_FIELD.finditer(text):
+        field = _LITERAL_FIELD.search(opening[1])
+        if field and not _PUBLIC.search(opening[1]):
+            value = _XML_VALUE.match(text, opening.end())
+            if value and text.startswith(f"</{opening[1]}>", value.end()):
+                yield value, field[1]
+
+
+def _localized_passwords(text, folded):
+    if folded is not None and not any(term in folded for term in ("senha", "passwort", "mot de passe")):
+        return
+    for opening in _PROSE.finditer(text):
+        value = _PROSE_VALUE.match(text, opening.end())
+        if value and re.search(r"\d", value[0]) and re.search("[a-zA-Z]", value[0]):
+            yield value, "password"
 
 
 def model_matches(text, folded, rule_spans, *, provider_formats=False):
@@ -134,8 +186,10 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
     rule_spans.sort(reverse=True)
     decisions = {}
     emitted_end = 0
-    ordered = merge(_quoted_assignments(text), candidates(text, folded), key=lambda m: m.start())
-    for match in ordered:
+    ordinary = ((match, None) for match in candidates(text, folded))
+    ordered = merge(_quoted_assignments(text), _config_assignments(text), _xml_assignments(text),
+                    _localized_passwords(text, folded), ordinary, key=lambda pair: pair[0].start())
+    for match, field in ordered:
         start, end = match.span()
         if start < emitted_end:
             continue
@@ -150,7 +204,15 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
         if rule_spans and rule_spans[-1][0] < end:
             continue
         # Repeated log templates share features. Never cache source text or values.
-        vector = tuple(features(text, start, end))
+        if field:
+            if _ENV_REFERENCE.fullmatch(match[0]) or match[0].lower().startswith(("http:", "https:", "data:", "//")):
+                continue
+            # Use the same assignment syntax as the paired training examples.
+            prefix = f'"{field}": "'
+            normalized = prefix + match[0] + '"'
+            vector = tuple(features(normalized, len(prefix), len(normalized) - 1))
+        else:
+            vector = tuple(features(text, start, end))
         if vector not in decisions:
             if len(decisions) >= 1024:
                 decisions.clear()

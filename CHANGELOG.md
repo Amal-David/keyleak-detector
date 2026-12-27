@@ -12,10 +12,11 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 - `keyleak inspect` scans local release packages and authorized public npm releases. It verifies npm integrity before unpacking, never runs install hooks and reports incomplete coverage.
 - `local`, `guard` and `inspect` accept an offline context classifier and an optional Redact Secret format checker. See the [benchmark methods and results](docs/benchmarks/README.md).
 - The CLI, browser app and Chrome extension recognize 12 additional credential formats across ten providers.
+- The benchmark runner compares frozen targets and individual controls across revisions. It supports the Tamarillo, Weio and Secret Scan Corpus synthetic datasets and a separate 14,040-file robustness check.
 
 ### Changed
 
-- The local classifier checks complete quoted assignments with punctuation and padding. It skips common environment variable references. The weights and default thresholds are unchanged.
+- The local classifier checks complete quoted assignments with punctuation and padding, typed fields, setter calls, dictionary writes, unquoted configuration, XML and password labels in eight additional languages. It skips common environment variable references. The weights and default thresholds are unchanged.
 - `guard` checks terminal-colored lines with and without style codes. It applies the same limit of 100 findings to the combined results.
 - `inspect` checks supported configuration files in bundled dependencies, nested builds and metadata shipped inside archives. Local scans reconstruct embedded originals from standalone source maps and report incomplete maps.
 - Binary scanning reads supported Android DEX string tables and accepts individual binaries up to 32 MiB within the 100 MiB aggregate limit. Nested ZIP-based packages use the shared archive budgets.

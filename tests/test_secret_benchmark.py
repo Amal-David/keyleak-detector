@@ -8,6 +8,12 @@ from scripts.benchmark_secrets import compare, creddata_labels, score, stage_sni
 
 
 class SecretBenchmarkTests(unittest.TestCase):
+    def test_document_metrics_count_alerts_on_any_line_once_without_crediting_unknown_inputs(self):
+        labels = {(Path("a"), 1): True, (Path("b"), 1): False}
+        hits = [(Path(name), line) for name, line in [("a", 4), ("a", 5), ("b", 2), ("other", 1)]]
+        result = score(labels, hits, file_level=True)
+        self.assertEqual((result["tp"], result["fp"], result["unlabelled"]), (1, 1, 1))
+
     def test_comparison_cannot_silently_score_rules_twice(self):
         path = Path("/corpus/app.txt")
         report = dict(scanner_version="0.9.1", coverage={"status": "complete"}, findings=[])

@@ -274,7 +274,9 @@ keyleak --offline inspect package.tgz --context-model --fail-on medium
 
 The rules run first. The classifier checks likely tokens, quoted phrases and short codes with authentication context. It uses character counts, entropy and nearby text. It adds medium-severity `leak.context_credential` leads. It cannot lower, remove or confirm an existing rule match. The default high threshold still applies unless you change it.
 
-For direct assignments to fields such as `password` or `client_secret`, the model can score the entire quoted value, including punctuation and trailing padding. It skips common shell variable references and environment lookups. These heuristics can miss a real literal that resembles a reference. Escaped strings, concatenations and multiline values can still produce partial matches or no alert.
+The model checks quoted assignments, dictionary writes, typed string declarations, selected setters, simple XML elements and unquoted configuration values. It also recognizes password labels in Chinese, French, German, Japanese, Portuguese, Russian, Spanish and Turkish. These are narrow syntax checks. For example, an unquoted configuration value needs both letters and digits for the extra check. The scorer normalizes the field syntax and keeps the original position and redacted evidence.
+
+Common shell variable references and environment lookups are skipped. A literal resembling a reference can be missed. Escaped strings, concatenations and multiline values can still produce partial matches or no alert. The model flags values for review and does not rewrite the original file.
 
 The wheel includes 26,562 bytes of numeric tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. The report records `egemma-gbt-v2` in the scan manifest and preserves the flag in the retest command.
 
@@ -283,6 +285,8 @@ The training script uses the CC0 eGemma synthetic dataset revision linked below.
 ## Compare secret scanners
 
 The [benchmark report](benchmarks/README.md) includes input revisions, precision and recall by corpus, model and rules comparisons, live pipe measurements and commands to reproduce the results. Run from a checkout with the desired extras installed.
+
+Use the [paired benchmark instructions](benchmarks/README.md#replay-the-boundary-and-coverage-tests) before adopting a new classifier or candidate parser. Compare the same ordered inputs and flags in two revisions. A larger total can hide newly missed targets and fresh false alarms. Check the exit status as well as the `changes` counters.
 
 For a prepared, obfuscated [CredData](https://github.com/Samsung/CredData) checkout, use `python scripts/benchmark_secrets.py --creddata /path/to/CredData`. The runner expects `meta` and `data` together. It scores `LineStart`, treats T as positive and F or X as negative, and gives T priority on mixed lines. It counts unlabelled predictions separately. This differs from Samsung's scoring protocol.
 

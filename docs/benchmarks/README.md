@@ -1,30 +1,52 @@
 # Local secret detection benchmarks
 
-The broad context model found the most labelled lines on all three synthetic text sets. It also flagged more benign lines than the built-in rules on the largest set. Use these numbers to choose a starting configuration, then measure the cost of reviewing alerts on your own approved data.
+The context model improved exact matches on an independent synthetic holdout. Two public span tests showed no change. For release checks, compare exact spans, document alerts and the cost of reviewing false alarms separately.
 
 **Scope.** This is a development run on macOS ARM64 with Python 3.12.9. The unreleased KeyLeak build still reports version 0.9.1. Use the code and weights from the same Git revision as this report. No scanner used live credential validation. Only aggregate results are included here.
 
 ## Complete credential matches
 
-An alert on the right line can cover only part of a password. This comparison requires one finding to cover the entire marked value. A partial match overlaps the value without covering it. A control counts once if it triggers any alert. The [aggregate results](boundaries.json) include source and input hashes and all four scanner configurations. The table compares rules plus `--context-model` at [8f893f8](https://github.com/Amal-David/keyleak-detector/commit/8f893f879c2fbd9c59baff5ba799c8d1dac1f24e) and in this revision.
+The scanner now recognizes more ways to assign a credential, including typed fields, dictionary writes, setters, unquoted configuration and XML. It also recognizes password labels in eight additional languages. The model scores the value using the same field syntax it saw during training and reports the original location. The 26,562-byte weights are unchanged.
 
-| Synthetic set | Complete before | Complete now | Partial before → now | Control alerts before → now |
+The [paired results](boundaries.json) compare [7653bd0](https://github.com/Amal-David/keyleak-detector/commit/7653bd020b29330909508845d764330fbaafdd35) with this revision. The table uses the built-in rules plus `--context-model`. Each exact hit starts and ends at the labelled boundaries. A wider finding counts as complete only if it contains the whole value. A partial finding covers only part of it. Each control counts once if it produces an alert.
+
+| Synthetic set | Exact before | Exact now | Partial before → now | Control alerts before → now |
 | --- | ---: | ---: | ---: | ---: |
-| Assignments | 220/600 | 396/600 | 74 → 18 | 8 → 8 of 600 |
-| Broader transfer test | 215/504 | 215/504 | 13 → 13 | 33 → 33 of 720 |
-| Development regression set | 271/340 | 291/340 | 9 → 0 | 10 → 10 of 320 |
+| Independent holdout | 203/576 | 239/576 | 5 → 5 | 8 → 8 of 720 |
+| Tamarillo | 303/497 | 303/497 | 0 → 0 | 5 → 5 of 137 |
+| Weio | 18/28 | 18/28 | 10 → 10 | 0 → 0 of 24 |
+| Assignments | 396/600 | 539/600 | 18 → 16 | 8 → 8 of 600 |
+| Transfer | 215/504 | 249/504 | 13 → 12 | 33 → 33 of 720 |
+| Context | 291/340 | 307/340 | 0 → 0 | 10 → 10 of 320 |
 
-All complete matches in the table had exact boundaries. The assignment test pairs the same generated value with a credential field and an ordinary field across 12 syntaxes and 10 value styles. An independent evaluator generated and sealed these pairs without seeing the implementation. This was the last test opened. The scanner still missed 186 values entirely. Both versions alerted on eight controls.
+The evaluator sealed 1,296 unique records without seeing candidate code or predictions. The first candidate tested on that set gained 36 exact hits. The final version also filters environment references in XML and localized labels and produced the same counts. It still missed 332 targets completely. The last three rows are development sets. The context set includes 30 ambiguous examples excluded from the totals above. Repeated templates limit generalization.
 
-The transfer test includes source code, configuration, messages and operational text. It was first scored before the final restriction on field names. The result stayed flat. The development set includes 320 positive records with 340 targets and 30 ambiguous records excluded from the main counts. It informed the fix. Each suite reuses templates, so the examples are correlated. All three sets are now public regression tests. They do not establish performance on previously unseen production software.
+Across these six suites, no mode lost a previously exact or fully covered target or raised an alert on a previously quiet control. These are paired checks on the same records. The public suites showed no exact-match improvement. Input hashes, prior source hashes, counts for all four modes and per-mode changes are in the JSON. Once released, all these examples are regression data.
 
-### What changed and what failed
+An exact-overlap check compared the new holdout, Tamarillo and Weio with 4,055 distinct source texts and 2,347 distinct labelled values from the two eGemma training inputs. No text or labelled value appeared in both. No Secret Scan Corpus file matched a training text either. That corpus lacks span labels. This check cannot rule out similar templates or overlap with other tools' training data.
 
-The scanner now scores a whole quoted value when the ordinary candidate stops early inside a credential assignment. It keeps rule matches first and skips common environment lookups. A broader version added four false alarms on cache keys in the generated eGemma data. Requiring a credential field for the added candidates removed those four alerts. The three public line-level comparisons below reproduced the previous totals.
+### Synthetic robustness benchmark
 
-A retrained classifier improved development validation from 247 to 269 hits out of 344. On the first sealed comparison, it gained 12 complete spans but lost seven, and control alerts rose from 10 to 21. A search of 935 calibration settings and 1,536 ways to combine the classifiers yielded no improvement that held up on both selection and verification data under the no-loss and no-extra-alarm criteria. These were settings of related models. KeyLeak retains the 26,562-byte weights. The [replay](#replay-the-boundary-and-coverage-tests) compares the two shipped source snapshots. It excludes discarded experimental weights.
+[Results by family](robustness.json) · [Upstream benchmark](https://github.com/umashankarak/secret-scanner-obfuscation-benchmark/tree/15eb47c4c7b3b359a3ae28436569160137948d85) · [Scorer](../../scripts/benchmark_robustness.py)
+
+| Files with a finding | Rules, both revisions | Rules + model before | Rules + model now |
+| --- | ---: | ---: | ---: |
+| At the primary expected line | 2,926 | 5,881 | 6,301 |
+| At any labelled line | 3,046 | 6,432 | 6,937 |
+| At every labelled line | 2,597 | 5,673 | 6,121 |
+| Anywhere in the file | 3,046 | 6,438 | 6,943 |
+
+All 14,040 files are positive, including the 810 in the group called `control`. The scorer reads UTF-8 members in memory and checks finding start lines. The manifest is never sent to the scanner. An alert can point to a different string on that line. These counts cannot establish recovery of an encoded value, precision, or the number of individual regressions.
+
+The largest gaps were composition (0 of 540 primary lines), character formatting (9 of 1,080) and splitting (84 of 1,350). None improved in this run. The 420 net additional primary-line hits came from encoding (194), multiple encodings (222) and the positive control group (4).
+
+### Earlier experiments
+
+[The previous comparison](https://github.com/Amal-David/keyleak-detector/blob/7653bd020b29330909508845d764330fbaafdd35/docs/benchmarks/README.md) covers punctuation and padding in quoted assignments and the rejected retraining, calibration and model combination experiments.
 
 ## Release and log coverage
+
+This historical comparison covers 8f893f8 and 7653bd0. The latest changes affect the optional context model.
 
 [Coverage results](coverage.json) · [Offline fixture generator](../../scripts/benchmark_coverage.py)
 
@@ -37,18 +59,35 @@ A retrained classifier improved development validation from 247 to 269 hits out 
 
 The ZIP contains one synthetic token repeated in 18 locations and one ordinary file. Coverage changed from incomplete to complete on this fixture. The log test requires the expected detector on the correct line. These tests measure placement handling for known patterns. They say little about unknown credential formats.
 
+## Independent document tests
+
+Each cell gives **positive documents flagged / benign documents flagged**. One finding anywhere counts once, even if it covers the wrong value. The reports link to the actual counts, precision, recall, F1 and scanner versions. All tools received identical UTF-8 text under numbered `.txt` names to avoid hints from directory labels. This measures detection on selected content and excludes file discovery.
+
+| Scanner | [Tamarillo](tamarillo.json) 166 positive, 137 benign | [Weio](weio.json) 28 positive, 24 benign | [Secret Scan Corpus](javad.json) 40 positive, 60 benign |
+| --- | ---: | ---: | ---: |
+| KeyLeak rules | 117 / 2 | 18 / 0 | 25 / 0 |
+| Rules + context model | 117 / 5 | 28 / 0 | 33 / 4 |
+| Rules + formats | 119 / 2 | 18 / 0 | 29 / 0 |
+| Rules + formats + focused model | 119 / 2 | 18 / 0 | 32 / 1 |
+| Gitleaks | 110 / 0 | 5 / 0 | 15 / 4 |
+| CredSweeper | 112 / 0 | 0 / 0 | 32 / 1 |
+
+- [Tamarillo](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/tree/6aff3d2484475f14b6cbb633308b083153d1a5e4) (Apache-2.0). From the 467-document Phi-4 test split, include the 166 documents containing password, API key, auth token, database URI or private key labels and the 137 hard negatives. Exclude 164 documents labelled solely for personal information. With both options KeyLeak flagged seven more positive documents than CredSweeper and two more negatives. Its 317 exact hits cover 63.8% of the 497 credential spans. Another 23 findings covered the whole target plus surrounding text.
+- [Weio](https://huggingface.co/datasets/weio-ops/pii-and-secret-redaction-eval-100/tree/2a57ba9ade2ca39ae137fc40d6e488bd1d8f511e) (MIT, free shard). Include API key, bearer token, PEM private key and benign rows. The model alone with built-in rules flagged all positive documents but covered only 18 values exactly. The other ten were partial.
+- [Secret Scan Corpus](https://huggingface.co/datasets/Javad787/secret-scan-corpus/tree/ed69c519c900c7d3c8991640da16587961d25847) (MIT). Use the root manifest's 100 file labels. Every synthetic credential deliberately contains a fake marker. KeyLeak with both options tied CredSweeper at 32 hits and one false alarm. The broad classifier gained one positive at the cost of three additional false alarms.
+
 ## Generated text and lookalikes
 
 [Machine-readable results](egemma-generated.json) · [Dataset revision](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic/tree/46103d2b35a1c67c0216becc3307e12009778eb3/generated)
 
-The two input files contain 4,000 generated snippets. Keeping the first occurrence of each exact text left 3,851 files with 2,144 positive and 6,146 negative lines. With the context model, KeyLeak found 911 more positive lines than the rules alone. Its false alarm rate was 18/6,146 (0.29%).
+The two input files contain 4,000 generated snippets. Keeping the first occurrence of each exact text left 3,851 files with 2,144 positive and 6,146 negative lines. With the context model, KeyLeak found 932 more positive lines than the rules alone. Its false alarm rate was 18/6,146 (0.29%).
 
 | Scanner | Hits | Misses | False alarms | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | KeyLeak rules | 276 | 1868 | 0 | 100.0% | 12.9% | 22.8% |
-| Rules + context model | 1187 | 957 | 18 | 98.5% | 55.4% | 70.9% |
+| Rules + context model | 1208 | 936 | 18 | 98.5% | 56.3% | 71.7% |
 | Rules + formats | 325 | 1819 | 5 | 98.5% | 15.2% | 26.3% |
-| Rules + formats + focused model | 447 | 1697 | 11 | 97.6% | 20.8% | 34.4% |
+| Rules + formats + focused model | 448 | 1696 | 11 | 97.6% | 20.9% | 34.4% |
 | Gitleaks | 778 | 1366 | 24 | 97.0% | 36.3% | 52.8% |
 | CredSweeper | 543 | 1601 | 437 | 55.4% | 25.3% | 34.8% |
 
@@ -61,9 +100,9 @@ The two input files contain 4,000 generated snippets. Keeping the first occurren
 | Scanner | Hits | Misses | False alarms | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | KeyLeak rules | 17 | 127 | 2 | 89.5% | 11.8% | 20.9% |
-| Rules + context model | 66 | 78 | 3 | 95.7% | 45.8% | 62.0% |
+| Rules + context model | 67 | 77 | 3 | 95.7% | 46.5% | 62.6% |
 | Rules + formats | 24 | 120 | 2 | 92.3% | 16.7% | 28.2% |
-| Rules + formats + focused model | 45 | 99 | 2 | 95.7% | 31.3% | 47.1% |
+| Rules + formats + focused model | 46 | 98 | 2 | 95.8% | 31.9% | 47.9% |
 | Gitleaks | 13 | 131 | 2 | 86.7% | 9.0% | 16.4% |
 | CredSweeper | 23 | 121 | 1 | 95.8% | 16.0% | 27.4% |
 
@@ -82,7 +121,7 @@ Only the 56 rows marked `credential` were included. The scorer used each row's `
 | Gitleaks | 6 | 50 | 0 | 100.0% | 10.7% | 19.4% |
 | CredSweeper | 0 | 56 | 0 | — | 0.0% | 0.0% |
 
-## How scoring works
+## How the eGemma and PSTU line scores work
 
 - Each tool scans the same numbered UTF-8 text files. Each nonblank line counts once. The label is positive when a credential starts on that line. Multiple findings on one line count once. A hit can be the wrong substring on the right line. Full-byte coverage and credential validity are outside this measurement.
 - KeyLeak runs `local --launch-profile launch-gate` with the global `--offline` flag. All four modes completed every staged file. The peer tools apply their own defaults for file selection and do not expose equivalent per-file coverage here.
@@ -93,36 +132,60 @@ Only the 56 rows marked `credential` were included. The scorer used each row's `
 
 ## Live pipe measurements
 
-[Baseline timings](stream-baseline.json) · [Current timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
+[Baseline timings](stream-baseline.json) · [7653bd0 timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
+
+These historical timings compare 8f893f8 with 7653bd0. They predate the new syntax checks.
 
 Each of five fresh processes per mode read 1,001 synthetic lines. The producer wrote one provider token, flushed, and waited for KeyLeak to emit the correct alert **before closing stdin**. It then sent 1,000 more lines, including a password and a second provider token. The harness checked positions, the gate exit, output redaction and complete coverage on every run.
 
 | Configuration | Alerts per run | Median first alert including startup | Median subsequent lines/second |
 | --- | ---: | ---: | ---: |
 | Baseline rules | 2 | 122.84 ms | 17,065.2 |
-| Current rules | 2 | 134.70 ms | 32,570.0 |
+| 7653bd0 rules | 2 | 134.70 ms | 32,570.0 |
 | Baseline rules + context model | 3 | 138.06 ms | 12,919.4 |
-| Current rules + context model | 3 | 137.45 ms | 25,548.9 |
+| 7653bd0 rules + context model | 3 | 137.45 ms | 25,548.9 |
 
-These measurements include local process and pipe overhead. The baseline ran first on the same host. The current build uses required literal checks on short ASCII records. Median throughput rose 1.91× for rules and 1.98× with the model on this mostly ordinary, uncolored stream. Startup varies with host load. Styled records can require two scans.
+These measurements include local process and pipe overhead. The baseline ran first on the same host. Revision 7653bd0 added required literal checks on short ASCII records. Median throughput rose 1.91× for rules and 1.98× with the model on this mostly ordinary, uncolored stream. Startup varies with host load. Styled records can require two scans.
 
 ## Replay the boundary and coverage tests
 
-Use Python 3.12 with the formats extra installed. The following commands run offline from a checkout that contains the baseline commit. They copy only the new benchmark code into a temporary baseline checkout. Remove `--provider-formats` for a standard installation. Compare each mode's `all` counters with the corresponding suite in [boundaries.json](boundaries.json). The command also emits per-scenario and high-severity counts.
+Use Python 3.12 with the formats extra installed. The commands copy the same benchmark scripts into a temporary baseline checkout. They run offline on built-in cases. For a standard installation, omit `--provider-formats` from both invocations.
 
 ```bash
 set -eu
 before="$(mktemp -d)"
-git archive 8f893f879c2fbd9c59baff5ba799c8d1dac1f24e | tar -x -C "$before"
-cp -R scripts/benchmark_cases scripts/benchmark_context.py scripts/benchmark_coverage.py "$before/scripts/"
-for source in "$before" "$PWD"; do
-  for suite in context transfer assignments; do
-    python "$source/scripts/benchmark_context.py" --suite "$suite" --provider-formats
-  done
-  python "$source/scripts/benchmark_coverage.py"
-  python "$source/scripts/benchmark_guard.py"
+git archive 7653bd020b29330909508845d764330fbaafdd35 | tar -x -C "$before"
+cp -R scripts/benchmark_cases scripts/benchmark_context.py "$before/scripts/"
+for suite in context transfer assignments holdout; do
+  python "$before/scripts/benchmark_context.py" --suite "$suite" --provider-formats > "$before/$suite.json"
+  python scripts/benchmark_context.py --suite "$suite" --provider-formats --baseline "$before/$suite.json"
 done
+python scripts/benchmark_coverage.py
 ```
+
+The paired command exits 2 if an exact hit disappears, a fully covered target loses coverage or a quiet control starts alerting. It checks the dataset fingerprint, mode names and provider version before comparing. The `outcomes` field records one letter per target or control in input order. E means exact, C means wider complete, P means partial, M means missed, A means an alert and Q means quiet. The summary omits these strings. Check partial matches, extra findings, runtime and coverage separately.
+
+### Download and score the independent datasets
+
+These commands download only pinned synthetic fixtures. Keep the `before` variable from the preceding block. For peer comparisons put Gitleaks 8.30.1 and CredSweeper 1.5.9 on PATH. The last command for each dataset runs all scanners on numbered text files. The robustness scorer verifies the archive digest before opening it.
+
+```bash
+data="$(mktemp -d)"
+curl -fsSL 'https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/resolve/6aff3d2484475f14b6cbb633308b083153d1a5e4/data/phi4_ood_test.jsonl' -o "$data/tamarillo.jsonl"
+curl -fsSL 'https://huggingface.co/datasets/weio-ops/pii-and-secret-redaction-eval-100/resolve/2a57ba9ade2ca39ae137fc40d6e488bd1d8f511e/pii-and-secret-redaction-eval-100.jsonl' -o "$data/weio.jsonl"
+for suite in tamarillo weio; do
+  python "$before/scripts/benchmark_context.py" --suite "$suite" --input "$data/$suite.jsonl" --provider-formats > "$before/$suite.json"
+  python scripts/benchmark_context.py --suite "$suite" --input "$data/$suite.jsonl" --provider-formats --baseline "$before/$suite.json"
+  python scripts/benchmark_secrets.py "--$suite" "$data/$suite.jsonl" --provider-formats --context-model
+done
+hf download Javad787/secret-scan-corpus --repo-type dataset --revision ed69c519c900c7d3c8991640da16587961d25847 --local-dir "$data/javad"
+python scripts/benchmark_secrets.py --javad "$data/javad/manifest.json" --provider-formats --context-model
+curl -fsSL 'https://raw.githubusercontent.com/umashankarak/secret-scanner-obfuscation-benchmark/15eb47c4c7b3b359a3ae28436569160137948d85/corpus/corpus.zip' -o "$data/robust.zip"
+python scripts/benchmark_robustness.py "$data/robust.zip" --source "$before"
+python scripts/benchmark_robustness.py "$data/robust.zip"
+```
+
+The Javad download uses the Hugging Face `hf` CLI. Only the 100 files listed in the root manifest are used. The adapter verifies the manifest and an ordered digest of the member hashes.
 
 The optional [local experiment board](../../scripts/experiment_board.py) coordinates separate processes through SQLite. Posts contain free text and stay on the machine. Use only synthetic experiment names and aggregate observations. The board does not scan or sanitize messages. Keep the database outside version control.
 

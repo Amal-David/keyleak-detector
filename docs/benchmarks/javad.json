@@ -1,0 +1,122 @@
+{
+  "files": 100,
+  "unit": "document",
+  "positive_files": 40,
+  "keyleak": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 100,
+      "completed": 100,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 25,
+    "fp": 0,
+    "fn": 15,
+    "tn": 60,
+    "unlabelled": 0,
+    "precision": 1.0,
+    "recall": 0.625,
+    "f1": 0.7692307692307693
+  },
+  "keyleak_model": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 100,
+      "completed": 100,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, local context model on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 33,
+    "fp": 4,
+    "fn": 7,
+    "tn": 56,
+    "unlabelled": 0,
+    "precision": 0.8918918918918919,
+    "recall": 0.825,
+    "f1": 0.8571428571428571,
+    "model": "egemma-gbt-v2"
+  },
+  "keyleak_formats": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 100,
+      "completed": 100,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, Redact Secret provider formats on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 29,
+    "fp": 0,
+    "fn": 11,
+    "tn": 60,
+    "unlabelled": 0,
+    "precision": 1.0,
+    "recall": 0.725,
+    "f1": 0.8405797101449275,
+    "formats": "redact-secret==0.1.0b15"
+  },
+  "keyleak_combined": {
+    "version": "0.9.1",
+    "coverage": {
+      "attempted": 100,
+      "completed": 100,
+      "failed": 0,
+      "message": "All attempted files were scanned.",
+      "reasons": [],
+      "schema_version": 1,
+      "scope": "local files, Redact Secret provider formats on text only, local context model on text only",
+      "skipped": 0,
+      "status": "complete"
+    },
+    "tp": 32,
+    "fp": 1,
+    "fn": 8,
+    "tn": 59,
+    "unlabelled": 0,
+    "precision": 0.9696969696969697,
+    "recall": 0.8,
+    "f1": 0.8767123287671232,
+    "model": "egemma-gbt-v2",
+    "formats": "redact-secret==0.1.0b15"
+  },
+  "gitleaks": {
+    "version": "8.30.1",
+    "tp": 15,
+    "fp": 4,
+    "fn": 25,
+    "tn": 56,
+    "unlabelled": 0,
+    "precision": 0.7894736842105263,
+    "recall": 0.375,
+    "f1": 0.5084745762711864
+  },
+  "credsweeper": {
+    "version": "CredSweeper 1.5.9",
+    "tp": 32,
+    "fp": 1,
+    "fn": 8,
+    "tn": 59,
+    "unlabelled": 0,
+    "precision": 0.9696969696969697,
+    "recall": 0.8,
+    "f1": 0.8767123287671232
+  },
+  "corpus": "javad",
+  "input_sha256": "0f35199c2ab6c0ef194756d54ff8a40de56fc0e91426baaf177845825c13f665",
+  "files_sha256": "8fdba880df32ba108834a419d78d4f3822acc8d641abeb3fee0f84cf24676fff"
+}

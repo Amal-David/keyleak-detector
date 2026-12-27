@@ -121,6 +121,26 @@ class InspectTests(unittest.TestCase):
             with self.subTest(expression=expression):
                 self.assertFalse(scan_text(expression, "stdin", [CONTEXT_CREDENTIAL]))
 
+    def test_model_preserves_original_positions_when_scoring_structured_literals(self):
+        value = 'Jh3Qg7' + 'Pz2WTKxd54Qu8'
+        for template in ('settings["db_password"] = "{}"', 'const dbPassword: string = "{}"',
+                         'client.setPassword("{}")', 'prefs.putString("auth_token", "{}")',
+                         'cache.secret={}==', '<mysqlPassword>{}</mysqlPassword>',
+                         'Contraseña: {}', 'Passwort: {}', 'Mot de passe: {}'):
+            with self.subTest(template=template):
+                text = template.format(value)
+                literal = value + '==' if template.endswith('==') else value
+                found = scan_text(text, "stdin", [CONTEXT_CREDENTIAL], run_salt=b"unit",
+                                  byte_offset_base=0, byte_offset_width=1)
+                self.assertEqual(len(found), 1)
+                evidence = found[0].evidence
+                self.assertEqual((evidence.byte_offset, evidence.byte_length), (text.index(value), len(literal)))
+                self.assertEqual(evidence.redacted_value, redact_value(literal, run_salt=b"unit"))
+        for text in ('const password: string = "process.env.PASSWORD_2"', 'auth_token=import.meta.env.ABCD_2',
+                     '<password>process.env.SERVICE_KEY_2</password>', 'Passwort: process.env.SERVICE_KEY_2',
+                     f'config["publicKey"]="{value}"'):
+            self.assertFalse(scan_text(text, "stdin", [CONTEXT_CREDENTIAL]))
+
     def test_provider_formats_require_explicit_install_before_network_access(self):
         with patch.dict("sys.modules", {"redact_secret": None}), patch("requests.Session.request", side_effect=AssertionError):
             code, out, err = self.cli("inspect", "npm:client", "--authorized", "--provider-formats")
