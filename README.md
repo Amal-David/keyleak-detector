@@ -74,6 +74,10 @@ On [3,851 generated snippets](docs/benchmarks/README.md#generated-text-and-looka
 
 The built-in rules run first. The model can add or remove uncertain model leads. It cannot suppress a provider-rule finding. The shared bearer-token rule covers punctuation and padding in [720 synthetic header cases](docs/benchmarks/README.md#release-and-log-coverage).
 
+### Experimental models
+
+The [weight-space study](scripts/weight_lab/README.md) compares v4 with a directly programmed integer network, a character CNN, a sequence tagger and two student models. The selected add-on found three more exact matches across 1,482 synthetic targets. It kept the same 43 control alerts on 1,692 benign documents. The experiments run separately from the CLI. The shipped model remains v4.
+
 ## Pick a way to run it
 
 | You want to | Use |

@@ -4,6 +4,8 @@ The independent tests below show a smaller gain than the development test. Start
 
 **Scope.** This is a development run on macOS ARM64 with Python 3.12.9. The unreleased KeyLeak build still reports version 0.9.1. Use the code and weights from the same Git revision as this report. No scanner used live credential validation. Only aggregate results are included here.
 
+See the separate [weight-space and neural study](../../scripts/weight_lab/README.md) and its [frozen results](weight-study.json) for experiments after v4. Its documents and denominators differ from those below.
+
 ## Complete credential matches
 
 [Paired results](boundaries.json) compare [v3 at 210c1a4](https://github.com/Amal-David/keyleak-detector/commit/210c1a4ce78c2e558701eba074ae078affb70d08) with v4. Both use the built-in rules and `--context-model`. An exact hit starts and ends at the labelled boundaries. A wider hit is complete if it contains the entire value. A partial match overlaps only part of it. A control counts once if it triggers any alert.

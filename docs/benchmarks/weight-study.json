@@ -1,0 +1,568 @@
+{
+  "artifacts": {
+    "cnn.json": "16a72d0199202e191abfb154fbc09af207deceb6a00411eab3cc9c3e9d15991f",
+    "compare.py": "7eec047c385a26e17f15666cd1eea502dc65ca32712ee046f6efff6408a68d3d",
+    "context_model.json": "7231c41855aaebc6a1c69b4f8eaac33030276aa5faa26b702e10723896deb69e",
+    "context_model.py": "f68816d3db7597aee0e2b61233f3b440fdba24c5f81ce72626495b3fffc66584",
+    "detectors.py": "439e693dc47094a09faac0f950a59b96e38f50c50ee2b154f719c0bf8695d66a",
+    "distilled.json": "5ccd1a18f4817f0bbf9e5bd1f584d18d0d3c190bdb41b0b068444c5f67196893",
+    "local_scanner.py": "ad83c7eb4149741f71a43724eee81e4f621104b4be55b81156110a4e3af1222e",
+    "neural.py": "c33835169d4c39d4659b16044a1d74d1576cee426546cc700f2832b1750873d0",
+    "program.json": "f6fbeb3464eec41e43507791f90bf2c8f3ea76b0d9be47d7022140fb0ac68866",
+    "program.py": "3b088c9754719ccb7834bf67946f8ce4ef6720c9d9436503277bbe92f0c30b59",
+    "supervised.json": "25e30be4c5ee707e460b7b1c144ecf87100d950e199d24572fc8731a9a928a1d",
+    "tagger.json": "e3965fb6c5448b30c619120e5c986dc88745d8e9cfcdd01855716315b6bf225a",
+    "tagger.py": "0badc9c9d68c8aa863fd387a89502f6705c2425065c467ffd9694111ace584f7"
+  },
+  "comparisons": {
+    "selection": {
+      "models": {
+        "agreed": {
+          "all": {
+            "all_complete": 507,
+            "complete": 585,
+            "control": 860,
+            "control_alerts": 36,
+            "exact": 568,
+            "extra_spans": 1,
+            "missed": 233,
+            "partial": 2,
+            "positive": 740,
+            "positive_alerts": 521,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 23,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "cnn": {
+          "all": {
+            "all_complete": 448,
+            "complete": 520,
+            "control": 860,
+            "control_alerts": 90,
+            "exact": 502,
+            "extra_spans": 110,
+            "missed": 300,
+            "partial": 0,
+            "positive": 740,
+            "positive_alerts": 459,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 28,
+            "complete_lost": 123,
+            "exact_gained": 80,
+            "exact_lost": 123,
+            "new_alarms": 82
+          }
+        },
+        "distilled": {
+          "all": {
+            "all_complete": 394,
+            "complete": 469,
+            "control": 860,
+            "control_alerts": 65,
+            "exact": 453,
+            "extra_spans": 0,
+            "missed": 347,
+            "partial": 4,
+            "positive": 740,
+            "positive_alerts": 416,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 27,
+            "complete_lost": 165,
+            "exact_gained": 72,
+            "exact_lost": 164,
+            "new_alarms": 56
+          }
+        },
+        "program": {
+          "all": {
+            "all_complete": 413,
+            "complete": 487,
+            "control": 860,
+            "control_alerts": 44,
+            "exact": 471,
+            "extra_spans": 0,
+            "missed": 333,
+            "partial": 0,
+            "positive": 740,
+            "positive_alerts": 450,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 24,
+            "complete_lost": 158,
+            "exact_gained": 84,
+            "exact_lost": 158,
+            "new_alarms": 32
+          }
+        },
+        "student": {
+          "all": {
+            "all_complete": 452,
+            "complete": 530,
+            "control": 860,
+            "control_alerts": 87,
+            "exact": 514,
+            "extra_spans": 0,
+            "missed": 286,
+            "partial": 4,
+            "positive": 740,
+            "positive_alerts": 472,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 24,
+            "complete_lost": 129,
+            "exact_gained": 97,
+            "exact_lost": 128,
+            "new_alarms": 75
+          }
+        },
+        "tagger": {
+          "all": {
+            "all_complete": 499,
+            "complete": 575,
+            "control": 860,
+            "control_alerts": 37,
+            "exact": 559,
+            "extra_spans": 4,
+            "missed": 245,
+            "partial": 0,
+            "positive": 740,
+            "positive_alerts": 508,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 28,
+            "complete_lost": 93,
+            "exact_gained": 107,
+            "exact_lost": 93,
+            "new_alarms": 29
+          }
+        },
+        "v4": {
+          "all": {
+            "all_complete": 484,
+            "complete": 562,
+            "control": 860,
+            "control_alerts": 36,
+            "exact": 545,
+            "extra_spans": 1,
+            "missed": 256,
+            "partial": 2,
+            "positive": 740,
+            "positive_alerts": 502,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "vote": {
+          "all": {
+            "all_complete": 537,
+            "complete": 615,
+            "control": 860,
+            "control_alerts": 38,
+            "exact": 598,
+            "extra_spans": 1,
+            "missed": 203,
+            "partial": 2,
+            "positive": 740,
+            "positive_alerts": 549,
+            "targets": 820
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 53,
+            "exact_lost": 0,
+            "new_alarms": 2
+          }
+        }
+      },
+      "records": 1600,
+      "sha256": "6630a60ddfed8625348ffb7c51fbacfbd3a4f7a53736d0e6e4b76b836221fa5a",
+      "suite": "selection"
+    },
+    "unseen": {
+      "models": {
+        "agreed": {
+          "all": {
+            "all_complete": 564,
+            "complete": 616,
+            "control": 1092,
+            "control_alerts": 0,
+            "exact": 597,
+            "extra_spans": 0,
+            "missed": 216,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 571,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 1,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "cnn": {
+          "all": {
+            "all_complete": 476,
+            "complete": 528,
+            "control": 1092,
+            "control_alerts": 8,
+            "exact": 515,
+            "extra_spans": 9,
+            "missed": 304,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 482,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 131,
+            "exact_gained": 44,
+            "exact_lost": 125,
+            "new_alarms": 8
+          }
+        },
+        "distilled": {
+          "all": {
+            "all_complete": 363,
+            "complete": 406,
+            "control": 1092,
+            "control_alerts": 13,
+            "exact": 393,
+            "extra_spans": 0,
+            "missed": 426,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 368,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 231,
+            "exact_gained": 22,
+            "exact_lost": 225,
+            "new_alarms": 13
+          }
+        },
+        "program": {
+          "all": {
+            "all_complete": 408,
+            "complete": 459,
+            "control": 1092,
+            "control_alerts": 0,
+            "exact": 446,
+            "extra_spans": 0,
+            "missed": 373,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 431,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 178,
+            "exact_gained": 28,
+            "exact_lost": 178,
+            "new_alarms": 0
+          }
+        },
+        "student": {
+          "all": {
+            "all_complete": 409,
+            "complete": 461,
+            "control": 1092,
+            "control_alerts": 19,
+            "exact": 448,
+            "extra_spans": 0,
+            "missed": 371,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 422,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 189,
+            "exact_gained": 35,
+            "exact_lost": 183,
+            "new_alarms": 19
+          }
+        },
+        "tagger": {
+          "all": {
+            "all_complete": 553,
+            "complete": 605,
+            "control": 1092,
+            "control_alerts": 0,
+            "exact": 592,
+            "extra_spans": 0,
+            "missed": 227,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 554,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 61,
+            "exact_gained": 57,
+            "exact_lost": 61,
+            "new_alarms": 0
+          }
+        },
+        "v4": {
+          "all": {
+            "all_complete": 563,
+            "complete": 615,
+            "control": 1092,
+            "control_alerts": 0,
+            "exact": 596,
+            "extra_spans": 0,
+            "missed": 217,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 570,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "vote": {
+          "all": {
+            "all_complete": 575,
+            "complete": 627,
+            "control": 1092,
+            "control_alerts": 0,
+            "exact": 608,
+            "extra_spans": 0,
+            "missed": 205,
+            "partial": 0,
+            "positive": 780,
+            "positive_alerts": 582,
+            "targets": 832
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 12,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        }
+      },
+      "records": 1872,
+      "sha256": "f483d8e530c6a68493ea2218b741dcdad129e9f1920953060fc03f840b87d528",
+      "suite": "unseen"
+    },
+    "workflows": {
+      "models": {
+        "agreed": {
+          "all": {
+            "all_complete": 503,
+            "complete": 553,
+            "control": 600,
+            "control_alerts": 43,
+            "exact": 553,
+            "extra_spans": 21,
+            "missed": 95,
+            "partial": 2,
+            "positive": 600,
+            "positive_alerts": 505,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 2,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "cnn": {
+          "all": {
+            "all_complete": 464,
+            "complete": 514,
+            "control": 600,
+            "control_alerts": 13,
+            "exact": 514,
+            "extra_spans": 68,
+            "missed": 135,
+            "partial": 1,
+            "positive": 600,
+            "positive_alerts": 493,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 43,
+            "complete_lost": 58,
+            "exact_gained": 21,
+            "exact_lost": 58,
+            "new_alarms": 13
+          }
+        },
+        "distilled": {
+          "all": {
+            "all_complete": 246,
+            "complete": 296,
+            "control": 600,
+            "control_alerts": 21,
+            "exact": 296,
+            "extra_spans": 44,
+            "missed": 353,
+            "partial": 1,
+            "positive": 600,
+            "positive_alerts": 300,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 24,
+            "complete_lost": 263,
+            "exact_gained": 8,
+            "exact_lost": 263,
+            "new_alarms": 2
+          }
+        },
+        "program": {
+          "all": {
+            "all_complete": 373,
+            "complete": 422,
+            "control": 600,
+            "control_alerts": 0,
+            "exact": 422,
+            "extra_spans": 0,
+            "missed": 228,
+            "partial": 0,
+            "positive": 600,
+            "positive_alerts": 393,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 43,
+            "complete_lost": 140,
+            "exact_gained": 11,
+            "exact_lost": 140,
+            "new_alarms": 0
+          }
+        },
+        "student": {
+          "all": {
+            "all_complete": 341,
+            "complete": 391,
+            "control": 600,
+            "control_alerts": 22,
+            "exact": 391,
+            "extra_spans": 45,
+            "missed": 259,
+            "partial": 0,
+            "positive": 600,
+            "positive_alerts": 378,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 24,
+            "complete_lost": 173,
+            "exact_gained": 13,
+            "exact_lost": 173,
+            "new_alarms": 3
+          }
+        },
+        "tagger": {
+          "all": {
+            "all_complete": 478,
+            "complete": 528,
+            "control": 600,
+            "control_alerts": 23,
+            "exact": 528,
+            "extra_spans": 37,
+            "missed": 120,
+            "partial": 2,
+            "positive": 600,
+            "positive_alerts": 492,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 33,
+            "complete_lost": 37,
+            "exact_gained": 14,
+            "exact_lost": 37,
+            "new_alarms": 13
+          }
+        },
+        "v4": {
+          "all": {
+            "all_complete": 501,
+            "complete": 551,
+            "control": 600,
+            "control_alerts": 43,
+            "exact": 551,
+            "extra_spans": 21,
+            "missed": 97,
+            "partial": 2,
+            "positive": 600,
+            "positive_alerts": 503,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        },
+        "vote": {
+          "all": {
+            "all_complete": 511,
+            "complete": 561,
+            "control": 600,
+            "control_alerts": 43,
+            "exact": 561,
+            "extra_spans": 21,
+            "missed": 87,
+            "partial": 2,
+            "positive": 600,
+            "positive_alerts": 513,
+            "targets": 650
+          },
+          "paired": {
+            "cleared_alarms": 0,
+            "complete_lost": 0,
+            "exact_gained": 10,
+            "exact_lost": 0,
+            "new_alarms": 0
+          }
+        }
+      },
+      "records": 1200,
+      "sha256": "042be1734d87045c116dd7b01de32965fa1f1379a2c74cc2ad8a3ef8c85b0648",
+      "suite": "workflows"
+    }
+  }
+}
