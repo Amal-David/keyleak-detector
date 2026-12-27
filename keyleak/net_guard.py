@@ -152,7 +152,10 @@ def guarded_request(
                 req_kwargs.pop("files", None)
             if not same_origin and (
                 current_method not in ("GET", "HEAD", "OPTIONS")
-                or any(req_kwargs.get(key) is not None for key in ("data", "json", "files"))
+                or req_kwargs.get("data")
+                or req_kwargs.get("files")
+                # requests sends a body for any non-None json, including {} and [].
+                or req_kwargs.get("json") is not None
             ):
                 raise SSRFBlocked("Refusing to replay a request with a body or write method across origins.")
             current = nxt
