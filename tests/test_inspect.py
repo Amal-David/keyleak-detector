@@ -126,7 +126,12 @@ class InspectTests(unittest.TestCase):
         for template in ('settings["db_password"] = "{}"', 'const dbPassword: string = "{}"',
                          'client.setPassword("{}")', 'prefs.putString("auth_token", "{}")',
                          'cache.secret={}==', '<mysqlPassword>{}</mysqlPassword>',
-                         'Contraseña: {}', 'Passwort: {}', 'Mot de passe: {}'):
+                         'registry.setProperty("api_token", "{}")', 'fallback.secret_key ??= "{}"',
+                         'prefs.set("{}", forKey:"uploadSecret")', '<add key="provider_token" value="{}" />',
+                         'builder.withPassword("""{}""")', 'options{{"api_token"}} = "{}"',
+                         'Contraseña: {}', 'Passwort: {}', 'Mot de passe: {}', 'Wachtwoord is “{}”.',
+                         'Senha: «{}».', 'Hasło: {}.', '비밀번호: 「{}」', 'Kata sandi adalah "{}"',
+                         'Heslo: {}', 'Salasana: {}', 'Mật khẩu: {}', 'पासवर्ड “{}”', 'كلمة المرور: «{}»'):
             with self.subTest(template=template):
                 text = template.format(value)
                 literal = value + '==' if template.endswith('==') else value
@@ -138,8 +143,29 @@ class InspectTests(unittest.TestCase):
                 self.assertEqual(evidence.redacted_value, redact_value(literal, run_salt=b"unit"))
         for text in ('const password: string = "process.env.PASSWORD_2"', 'auth_token=import.meta.env.ABCD_2',
                      '<password>process.env.SERVICE_KEY_2</password>', 'Passwort: process.env.SERVICE_KEY_2',
-                     f'config["publicKey"]="{value}"'):
+                     f'config["publicKey"]="{value}"', f'<add key="client_id" value="{value}" />',
+                     f'prefs.set("{value}", forKey:"uploadFolder")', 'mapping.secret_key ??= "process.env.DB_SECRET"'):
             self.assertFalse(scan_text(text, "stdin", [CONTEXT_CREDENTIAL]))
+
+    def test_metadata_filter_only_suppresses_model_leads_on_the_bound_value(self):
+        marker = 'Jh3Qg7' + 'Pz2WTKxd54Qu8'
+        for text in (f'token job id {marker}', f'const cssToken: string = "{marker}"',
+                     'db_password = %(WORKER_98DSJS_KEY)s'):
+            self.assertFalse(scan_text(text, "stdin", [CONTEXT_CREDENTIAL]))
+        text = f'credentialId = "{SECOND_CANARY.decode()}"\npassword = "{marker}"'
+        hits = scan_text(text, "stdin", [*detectors_for_packs(["leak"]), CONTEXT_CREDENTIAL], run_salt=b"test")
+        self.assertCountEqual([(f.detector_id, f.evidence.line) for f in hits],
+                              [("leak.github_pat", 1), ("leak.context_credential", 2)])
+
+    def test_focused_model_keeps_localized_passwords(self):
+        from keyleak.context_model import model_matches
+
+        literal = "Jh3Qg7" + "Pz2WTKxd54Qu8"
+        for label in ("Senha", "비밀번호"):
+            text = f"{label}: «{literal}»"
+            folded = text.lower() if text.isascii() else None
+            matches = list(model_matches(text, folded, [], provider_formats=True))
+            self.assertEqual([match.span() for match in matches], [(len(label) + 3, len(text) - 1)])
 
     def test_provider_formats_require_explicit_install_before_network_access(self):
         with patch.dict("sys.modules", {"redact_secret": None}), patch("requests.Session.request", side_effect=AssertionError):

@@ -9,6 +9,17 @@ const other = 'AK' + 'IA' + 'B2NKH4J3'.repeat(2);
 const password = 'B2NKH4J3'.repeat(2);
 const page = 'https://app.invalid/';
 
+test('bearer findings include punctuation and padding through the end of the credential', () => {
+  for (const value of [password + '+/' + password + '==', '/' + password + '~' + password + '-', password.repeat(2) + '.==']) {
+    const findings = analyzeContent('Authorization: Bearer ' + value + '; next');
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].type, 'bearer_token');
+    assert(findings[0].raw_value === value);
+    assert(!JSON.stringify(persistentSnapshot(findings)).includes(value));
+  }
+  assert.deepEqual(analyzeContent('Bearer /assets/components/application.js'), []);
+});
+
 test('an ignored URL login does not consume a later production match', () => {
   const login = 'svc:' + password;
   const remote = 'https://' + login + '@db.acme.dev/';

@@ -1,13 +1,17 @@
 """Regression checks for the synthetic context benchmark."""
 from collections import Counter
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from scripts.benchmark_cases import assignments, holdout, public, transfer
+from scripts import benchmark_context
+from scripts.benchmark_cases import assignments, holdout, public, reserve, transfer, validation
 from scripts.benchmark_context import (
     FROZEN_SHA256, SEED, Record, byte_span, challenge, fingerprint, measure, transitions,
 )
@@ -20,6 +24,8 @@ class ChallengeTest(unittest.TestCase):
         self.assertEqual(fingerprint(assignments.assignment_cases(Record)), FROZEN_SHA256['assignments'])
         self.assertEqual(fingerprint(transfer.generate()), FROZEN_SHA256['transfer'])
         self.assertEqual(fingerprint(holdout.generate(Record)), FROZEN_SHA256['holdout'])
+        self.assertEqual(fingerprint(validation.generate(Record)), FROZEN_SHA256['validation'])
+        self.assertEqual(fingerprint(reserve.generate(Record)), FROZEN_SHA256['reserve'])
         self.assertNotEqual(fingerprint(rows), fingerprint(list(challenge(SEED + 1))))
         self.assertEqual(Counter(r.kind for r in rows), dict(positive=320, control=320, ambiguous=30))
         self.assertEqual(len({r.text for r in rows}), len(rows))
@@ -78,6 +84,37 @@ class ChallengeTest(unittest.TestCase):
             for name in public.DIGESTS:
                 with self.assertRaisesRegex(ValueError, "revision"):
                     list(public.documents(name, source))
+
+    def test_same_extra_count_cannot_hide_a_new_unrelated_span(self):
+        rows = [Record('unit', 'positive', 'é abc def ghi', ((3, 6),))]
+
+        def finding(start):
+            return SimpleNamespace(severity='medium', evidence=SimpleNamespace(byte_offset=start, byte_length=3))
+
+        def run(*args):
+            with patch.object(sys, 'argv', ['benchmark', *args]), patch('sys.stdout', new_callable=StringIO) as out:
+                status = benchmark_context.main()
+                return status, json.loads(out.getvalue())
+
+        with tempfile.TemporaryDirectory() as root, patch.object(benchmark_context, 'challenge', return_value=rows), \
+                patch.dict(FROZEN_SHA256, context=fingerprint(rows)), \
+                patch.object(benchmark_context.local_scanner, 'scan_text') as scan:
+            baseline = Path(root) / 'baseline.json'
+            scan.return_value = [finding(2), finding(6)]
+            _, prior = run()
+            baseline.write_text(json.dumps(prior))
+            self.assertEqual(run('--baseline', str(baseline))[0], 0)
+            scan.return_value = [finding(2), finding(10)]
+            status, current = run('--baseline', str(baseline))
+            self.assertEqual(status, 2)
+            for mode, stats in current['modes'].items():
+                self.assertEqual(stats['all'], prior['modes'][mode]['all'])
+                self.assertEqual(stats['changes']['new_extra_spans'], 1)
+                self.assertEqual(stats['changes']['cleared_extra_spans'], 1)
+            prior['modes']['model']['outcomes'] = 'M'
+            baseline.write_text(json.dumps(prior))
+            with self.assertRaisesRegex(ValueError, 'totals disagree'):
+                run('--baseline', str(baseline))
 
 
 class ExperimentBoardTests(unittest.TestCase):

@@ -1,5 +1,12 @@
 {
   "baseline": {
+    "bearer": {
+      "alarms": 0,
+      "controls": 57,
+      "exact": 96,
+      "masked": 96,
+      "targets": 720
+    },
     "guard": {
       "plain": {
         "hits": 23,
@@ -7,24 +14,31 @@
         "targets": 23
       },
       "split": {
-        "hits": 0,
+        "hits": 23,
         "other_alerts": 0,
         "targets": 23
       },
       "wrapped": {
-        "hits": 1,
+        "hits": 23,
         "other_alerts": 0,
         "targets": 23
       }
     },
     "inspect": {
-      "coverage": "incomplete",
-      "hits": 3,
+      "coverage": "complete",
+      "hits": 18,
       "other_alerts": 0,
       "targets": 18
     }
   },
   "retained": {
+    "bearer": {
+      "alarms": 0,
+      "controls": 57,
+      "exact": 720,
+      "masked": 720,
+      "targets": 720
+    },
     "guard": {
       "plain": {
         "hits": 23,

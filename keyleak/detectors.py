@@ -626,7 +626,12 @@ DETECTORS = [
     ),
     Detector(
         "bearer_token",
-        r"\bbearer[\s:=]+([A-Za-z0-9_\-.]{20,})\b",
+        # RFC 6750 permits punctuation and trailing padding. A word boundary
+        # truncates these values and can leave their suffix in redacted text.
+        r"\bbearer[\s:=]+((?!\.{1,2}/|(?:\d{1,3}\.){3}\d{1,3}/)"
+        r"""(?![a-z0-9_./-]*/[a-z0-9_-]+\.[a-z]{2,5}(?=$|[\s;,"']))"""
+        r"(?=[._~+/-]*[A-Za-z0-9])"
+        r"[A-Za-z0-9._~+/-]{19,}(?:[A-Za-z0-9_~+/-]=*|\.=+))",
         "high",
         "Bearer token found in browser-visible content.",
         "Move bearer tokens out of static content and use short-lived session-bound tokens.",

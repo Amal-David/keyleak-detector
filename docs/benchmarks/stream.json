@@ -6,39 +6,39 @@
   "rules": {
     "expected_alerts_verified": 2,
     "first_alert_ms": [
-      120.65,
-      122.75,
-      134.7,
-      140.25,
-      143.41
+      140.77,
+      138.28,
+      136.66,
+      139.51,
+      134.67
     ],
-    "median_first_alert_ms": 134.7,
+    "median_first_alert_ms": 138.28,
     "lines_per_second": [
-      38365.6,
-      33482.3,
-      32359.6,
-      28350.8,
-      32570.0
+      31552.9,
+      32255.6,
+      30581.0,
+      32145.6,
+      33383.6
     ],
-    "median_lines_per_second": 32570.0
+    "median_lines_per_second": 32145.6
   },
   "model": {
     "expected_alerts_verified": 3,
     "first_alert_ms": [
-      137.45,
-      137.01,
-      142.65,
-      134.03,
-      138.22
+      129.75,
+      126.01,
+      130.44,
+      126.66,
+      121.86
     ],
-    "median_first_alert_ms": 137.45,
+    "median_first_alert_ms": 126.66,
     "lines_per_second": [
-      25548.9,
-      25614.2,
-      23185.6,
-      25701.6,
-      24737.9
+      26352.2,
+      25913.6,
+      24972.2,
+      26139.7,
+      26447.4
     ],
-    "median_lines_per_second": 25548.9
+    "median_lines_per_second": 26139.7
   }
 }

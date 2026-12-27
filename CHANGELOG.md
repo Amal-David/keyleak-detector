@@ -16,12 +16,15 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The local classifier checks complete quoted assignments with punctuation and padding, typed fields, setter calls, dictionary writes, unquoted configuration, XML and password labels in eight additional languages. It skips common environment variable references. The weights and default thresholds are unchanged.
+- The local classifier recognizes typed assignments, named arguments, additional setter calls, XML attributes and localized password labels. It suppresses common metadata and interpolation references. Direct mixed-case assignments with digits can qualify at a lower decision margin. The weights and default CLI severity gate are unchanged.
+- Paired benchmarks reject mismatched scorers, inconsistent totals and new unrelated findings on positive records.
 - `guard` checks terminal-colored lines with and without style codes. It applies the same limit of 100 findings to the combined results.
 - `inspect` checks supported configuration files in bundled dependencies, nested builds and metadata shipped inside archives. Local scans reconstruct embedded originals from standalone source maps and report incomplete maps.
 - Binary scanning reads supported Android DEX string tables and accepts individual binaries up to 32 MiB within the 100 MiB aggregate limit. Nested ZIP-based packages use the shared archive budgets.
 
 ### Security
+
+- The shared bearer-token rule includes punctuation and trailing padding, closing a gap where redaction could leave part of a token visible.
 
 - Local reports mask recognized provider tokens in file names, archive labels and replay metadata. The browser extension also scrubs stored tab URLs and source labels when it starts.
 - A failed format check or an invalid match range marks coverage incomplete without copying the checker's exception text into a report.

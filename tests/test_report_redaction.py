@@ -237,6 +237,14 @@ class ReportRedactionTests(unittest.TestCase):
         account = '{"type": "service_account", "private_key": "-----BEGIN ' + f'PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----"}}'
         self.assertNotIn(body, redact_secrets(account))
 
+    def test_bearer_punctuation_and_padding_leave_no_trailing_fragment(self):
+        for separator in ("+", "/", "~", "-", "_", "."):
+            for ending in ("==", ".==", "=", "-", "~", "/"):
+                with self.subTest(separator=separator, ending=ending):
+                    value = _chars(25) + separator + _chars(14) + ending
+                    text = f"Authorization: Bearer {value}; next"
+                    self.assertEqual(redact_secrets(text, {"leak.bearer_token"}), "Authorization: [redacted]; next")
+
     def test_a_key_anywhere_in_an_address(self):
         key = KEYS["github_pat"]
         for path in (f"/echo?k={key}", f"/repos/{key}/x", f"/#t={key}"):

@@ -274,9 +274,11 @@ keyleak --offline inspect package.tgz --context-model --fail-on medium
 
 The rules run first. The classifier checks likely tokens, quoted phrases and short codes with authentication context. It uses character counts, entropy and nearby text. It adds medium-severity `leak.context_credential` leads. It cannot lower, remove or confirm an existing rule match. The default high threshold still applies unless you change it.
 
-The model checks quoted assignments, dictionary writes, typed string declarations, selected setters, simple XML elements and unquoted configuration values. It also recognizes password labels in Chinese, French, German, Japanese, Portuguese, Russian, Spanish and Turkish. These are narrow syntax checks. For example, an unquoted configuration value needs both letters and digits for the extra check. The scorer normalizes the field syntax and keeps the original position and redacted evidence.
+The model checks assignments, dictionary writes, typed declarations, default assignments, selected setters, XML elements and name/value attributes. It can associate a value with a later `forKey` argument. Localized password checks include paired quotation marks and 19 non-English label spellings. These checks recognize specific forms, and they can miss variants. The model scores normalized field syntax and reports the original location.
 
-Common shell variable references and environment lookups are skipped. A literal resembling a reference can be missed. Escaped strings, concatenations and multiline values can still produce partial matches or no alert. The model flags values for review and does not rewrite the original file.
+The broad model normally uses a margin of 1.5. It can use 0.5 for a direct credential cue with no nearby public marker when the value has at least 16 characters, uppercase and lowercase letters, digits and at least 3 bits of character entropy. With both optional flags, recognized localized password fields enter the focused password checks too. Neither option changes the CLI severity threshold.
+
+The model skips common shell and environment references, named interpolation variables and selected metadata fields such as build IDs, cache keys and labels. A real secret under one of those names can still be missed. Native detector findings retain priority. Escaped strings, concatenations and multiline values can produce partial matches or no alert. The scanner does not rewrite the source.
 
 The wheel includes 26,562 bytes of numeric tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. The report records `egemma-gbt-v2` in the scan manifest and preserves the flag in the retest command.
 
@@ -286,7 +288,7 @@ The training script uses the CC0 eGemma synthetic dataset revision linked below.
 
 The [benchmark report](benchmarks/README.md) includes input revisions, precision and recall by corpus, model and rules comparisons, live pipe measurements and commands to reproduce the results. Run from a checkout with the desired extras installed.
 
-Use the [paired benchmark instructions](benchmarks/README.md#replay-the-boundary-and-coverage-tests) before adopting a new classifier or candidate parser. Compare the same ordered inputs and flags in two revisions. A larger total can hide newly missed targets and fresh false alarms. Check the exit status as well as the `changes` counters.
+Use the [paired benchmark instructions](benchmarks/README.md#replay-the-boundary-and-coverage-tests) before adopting a new classifier or parser. Run the same scorer with the same inputs and flags in both revisions. Check the exit status and the `changes` counters. A larger total can hide a lost credential, a newly flagged control or a new unrelated match in a document that also contains a credential.
 
 For a prepared, obfuscated [CredData](https://github.com/Samsung/CredData) checkout, use `python scripts/benchmark_secrets.py --creddata /path/to/CredData`. The runner expects `meta` and `data` together. It scores `LineStart`, treats T as positive and F or X as negative, and gives T priority on mixed lines. It counts unlabelled predictions separately. This differs from Samsung's scoring protocol.
 

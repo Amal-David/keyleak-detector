@@ -1105,7 +1105,7 @@ const PATTERN_DEFINITIONS = [
     "min_entropy": 0,
     "min_match_length": 8,
     "pack": "leak",
-    "pattern": "\\bbearer[\\s:=]+([A-Za-z0-9_\\-.]{20,})\\b",
+    "pattern": "\\bbearer[\\s:=]+((?!\\.{1,2}/|(?:\\d{1,3}\\.){3}\\d{1,3}/)(?![a-z0-9_./-]*/[a-z0-9_-]+\\.[a-z]{2,5}(?=$|[\\s;,\"']))(?=[._~+/-]*[A-Za-z0-9])[A-Za-z0-9._~+/-]{19,}(?:[A-Za-z0-9_~+/-]=*|\\.=+))",
     "provider_token": false,
     "references": [],
     "remediation": "Move bearer tokens out of static content and use short-lived session-bound tokens.",

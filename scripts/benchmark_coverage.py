@@ -1,15 +1,21 @@
 """Check synthetic provider placements through the offline guard and inspect APIs."""
 
+import base64
 import io
 import json
+import random
+import string
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from keyleak.detectors import find_detector, redact_secrets
 from keyleak.guard import guard_stream
 from keyleak.inspect import inspect_artifact
+from keyleak.local_scanner import scan_text
+from keyleak.redaction import new_run_salt
 from tests.test_binary_scanner import SECOND_CANARY
 from tests.test_detection_accuracy import KEYS
 
@@ -35,6 +41,37 @@ def stream_counts():
         hits = {(e["line"], e["detector_id"]) for e in events} & expected
         results[name] = dict(hits=len(hits), targets=len(expected), other_alerts=len(events) - len(hits))
     return results
+
+
+def bearer_counts():
+    rng = random.Random(1273)
+    detector = find_detector("bearer_token")
+    salt = new_run_salt()
+    targets = exact = masked = 0
+    controls = [
+        "Bearer token is managed by the UI.", "Bearer $" + "{SERVICE_TOKEN}",
+        "Bearer ./assets/components/index.js", "Bearer /assets/components/index.js",
+        "Bearer " + "./" * 20, "Bearer " + "*" * 32, "Bearer [REDACTED]",
+        "Bearer /var/out/shared/file.txt", "Bearer path/to/application/secrets.json",
+    ]
+    for _ in range(16):
+        value = "".join(rng.choices(string.ascii_letters + string.digits, k=40))
+        values = [value + tail for tail in ("", "==", ".==", "-", "~", "/")]
+        values += [value[:n] + c + value[n:] for n, c in (
+            (11, "-"), (11, "+"), (13, "/"), (9, "~"), (23, "/"), (23, "+"), (23, "~"),
+        )]
+        values += [base64.b64encode(rng.randbytes(32)).decode(), base64.urlsafe_b64encode(rng.randbytes(31)).decode()]
+        for literal in values:
+            for prefix, suffix in (("Authorization: ", "\r\n"), ('{"Authorization":"', '"}'), ("λ Auth: ", "; next")):
+                text = prefix + "Bearer " + literal + suffix
+                hits = scan_text(text, "stdin", [detector], run_salt=salt, byte_offset_base=0, byte_offset_width=1)
+                targets += 1
+                exact += any(f.evidence.byte_offset == len(prefix) + 7 and f.evidence.byte_length == len(literal)
+                             for f in hits)
+                masked += redact_secrets(text, {detector.canonical_id}) == prefix + "[redacted]" + suffix
+        controls.extend(("X-Correlation-Id: " + value, "Bearer pk_" + value, "Bearer https://api.invalid/jobs/" + value))
+    alarms = sum(bool(scan_text(text, "stdin", [detector], run_salt=salt)) for text in controls)
+    return dict(targets=targets, exact=exact, masked=masked, controls=len(controls), alarms=alarms)
 
 
 def package_counts():
@@ -65,4 +102,5 @@ def package_counts():
 
 
 if __name__ == "__main__":
-    print(json.dumps({"guard": stream_counts(), "inspect": package_counts()}, sort_keys=True, indent=2))
+    print(json.dumps({"guard": stream_counts(), "inspect": package_counts(), "bearer": bearer_counts()},
+                     sort_keys=True, indent=2))

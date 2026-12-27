@@ -3,6 +3,8 @@
 Run from a source checkout, optionally adding --provider-formats with the formats
 extra installed. Complete requires one finding covering an entire target. Partial
 means any other overlap. Ambiguous records are excluded from recall and controls.
+Baseline comparisons require the same scorer and flag new disjoint findings on
+positive records even when another unrelated finding disappears.
 Repeated templates and values make these stress cases unsuitable for estimating
 production precision or prevalence. Public fixtures cannot be a blind holdout.
 """
@@ -22,7 +24,7 @@ from keyleak import local_scanner
 from keyleak.detectors import CONTEXT_CREDENTIAL, PROVIDER_FORMAT, detectors_for_categories, require_provider_formats
 from keyleak.models import SEVERITY_ORDER
 from keyleak.redaction import new_run_salt
-from scripts.benchmark_cases import assignments, holdout, public, transfer
+from scripts.benchmark_cases import assignments, holdout, public, reserve, transfer, validation
 
 if Path(local_scanner.__file__).resolve() != ROOT / 'keyleak/local_scanner.py':
     raise RuntimeError('Use the local KeyLeak source checkout')
@@ -32,6 +34,8 @@ FROZEN_SHA256 = {
     'assignments': '133383fcb4d7c0985e30c0fd0c15df60d6eab70d5250b6e22d43076e52cb8bf7',
     'transfer': '37fce26f20a6654b242c1bd5ced7aa68833226418da3982dbaf5e3b1ae1b9fb9',
     'holdout': '9b5506d9ee5b0ac368f8276a7f7abfe66b46ecfe1e0d58a442c26431b118325a',
+    'validation': '7b795410a00dc7cc58b06dc7614ad9dfdd507f84c07db6a48a4cab6425e1c956',
+    'reserve': '142fca3b691d5266bb5836a8472ff13826f9b73014c713bc0dd2b9a4ce1f41fb',
 }
 SEED = 9307157
 REPEATS = 10
@@ -139,7 +143,7 @@ def byte_span(text, start, length):
     return left, left + len(text[start:start + length].encode())
 
 
-def measure(item, spans, outcomes=None):
+def measure(item, spans, outcomes=None, unrelated=None):
     # Count controls per record, positives per occurrence.
     if item.kind != 'positive':
         if outcomes is not None and item.kind == 'control':
@@ -147,7 +151,12 @@ def measure(item, spans, outcomes=None):
         return Counter({item.kind: 1, item.kind + '_alerts': int(bool(spans))})
     result = Counter(positive=1, targets=len(item.targets), positive_alerts=int(bool(spans)),
                      complete=0, partial=0, missed=0, exact=0)
-    result['extra_spans'] = sum(not any(b > l and a < r for l, r in item.targets) for a, b in spans)
+    result['extra_spans'] = 0
+    for a, b in spans:
+        if not any(b > left and a < right for left, right in item.targets):
+            result['extra_spans'] += 1
+            if unrelated is not None:
+                unrelated.append((a, b))
     for left, right in item.targets:
         exact = (left, right) in spans
         result['exact'] += exact
@@ -170,9 +179,9 @@ def evaluate(items, extras):
     detectors = detectors_for_categories(('logs', 'text'), ('leak',)) + list(extras)
     salt = new_run_salt()
     totals, high, groups = Counter(), Counter(), defaultdict(Counter)
-    outcomes = []
+    outcomes, extra_ids = [], []
     coverage = dict(attempted=0, failed=0, reasons=[])
-    for item in items:
+    for index, item in enumerate(items):
         matches = local_scanner.scan_text(item.text, 'stdin', detectors, run_salt=salt,
                                           byte_offset_base=0, byte_offset_width=1, coverage=coverage)
         spans, blocks = set(), set()
@@ -182,13 +191,17 @@ def evaluate(items, extras):
             spans.add(span)
             if SEVERITY_ORDER[match.severity] >= SEVERITY_ORDER['high']:
                 blocks.add(span)
-        counts = measure(item, spans, outcomes)
+        unrelated = []
+        counts = measure(item, spans, outcomes, unrelated)
+        # Pair by record and byte range without exporting text or locations.
+        extra_ids.extend(sha256(f'{index}:{a}:{b}'.encode()).hexdigest() for a, b in unrelated)
         totals.update(counts)
         high.update(measure(item, blocks))
         groups[item.scenario].update(counts)
     if coverage['failed']:
         raise RuntimeError('Failed format checks, aggregate result withheld')
-    return {'all': totals, 'high_or_above': high, 'groups': groups, 'outcomes': ''.join(outcomes)}
+    return {'all': totals, 'high_or_above': high, 'groups': groups,
+            'outcomes': ''.join(outcomes), 'extra_ids': sorted(extra_ids)}
 
 
 def transitions(before, after):
@@ -205,6 +218,23 @@ def transitions(before, after):
         counts['new_alarms'] += old == 'Q' and new == 'A'
         counts['cleared_alarms'] += old == 'A' and new == 'Q'
     return counts
+
+
+def checked_extra_ids(stats):
+    outcomes = Counter(stats['outcomes'])
+    ids = set(stats['extra_ids'])
+    totals = Counter(stats['all'])
+    groups = Counter()
+    for counts in stats['groups'].values():
+        groups.update(counts)
+    expected = dict(exact=outcomes['E'], complete=outcomes['E'] + outcomes['C'],
+                    partial=outcomes['P'], missed=outcomes['M'], control_alerts=outcomes['A'],
+                    control=outcomes['A'] + outcomes['Q'], extra_spans=len(ids))
+    expected['targets'] = len(stats['outcomes']) - expected['control']
+    if (len(ids) != len(stats['extra_ids']) or totals != groups
+            or any(totals[key] != value for key, value in expected.items())):
+        raise ValueError('Benchmark totals disagree with groups or paired outcomes')
+    return ids
 
 
 def main():
@@ -230,11 +260,10 @@ def main():
         digest = fingerprint(cases)
         items = [Record(f'{c.family}/{c.scenario}', 'positive' if c.span else 'control',
                         c.document, (c.span,) if c.span else ()) for c in cases]
-    elif args.suite == 'holdout':
-        items = list(holdout.generate(Record))
-        digest = fingerprint(items)
     else:
-        items = list(assignments.assignment_cases(Record) if args.suite == 'assignments' else challenge())
+        generators = {'holdout': holdout.generate, 'validation': validation.generate,
+                      'reserve': reserve.generate, 'assignments': assignments.assignment_cases}
+        items = list(challenge() if args.suite == 'context' else generators[args.suite](Record))
         digest = fingerprint(items)
     freeze = dict(suite=args.suite, records=len(items), sha256=digest)
     if args.suite in public.DIGESTS:
@@ -248,18 +277,26 @@ def main():
         modes.update(formats=(PROVIDER_FORMAT,), both=(PROVIDER_FORMAT, CONTEXT_CREDENTIAL))
     hashes = {path: sha256((ROOT / 'keyleak' / path).read_bytes()).hexdigest()
               for path in ('detectors.py', 'local_scanner.py', 'context_model.py', 'context_model.json')}
-    result = {'freeze': freeze, 'sources': hashes, 'provider': provider,
-              'modes': {name: evaluate(items, extras) for name, extras in modes.items()}}
-    regression = False
+    hashes['benchmark_context.py'] = sha256(Path(__file__).read_bytes()).hexdigest()
+    result = {'freeze': freeze, 'sources': hashes, 'provider': provider}
     if args.baseline:
         prior = json.loads(args.baseline.read_text())
+        if prior['sources'].get('benchmark_context.py') != hashes['benchmark_context.py']:
+            parser.error('Regenerate the baseline with the same benchmark script')
         if prior['freeze'] != freeze or prior['modes'].keys() != modes.keys() or prior['provider'] != provider:
             parser.error('Baseline inputs, modes or provider version differ')
         result['baseline_sources'] = prior['sources']
+    result['modes'] = {name: evaluate(items, extras) for name, extras in modes.items()}
+    regression = False
+    if args.baseline:
         for name, stats in result['modes'].items():
-            changes = transitions(prior['modes'][name]['outcomes'], stats['outcomes'])
+            old = prior['modes'][name]
+            before, after = checked_extra_ids(old), checked_extra_ids(stats)
+            changes = transitions(old['outcomes'], stats['outcomes'])
+            changes['new_extra_spans'] = len(after - before)
+            changes['cleared_extra_spans'] = len(before - after)
             stats['changes'] = changes
-            regression |= any(changes[key] for key in ('exact_lost', 'complete_lost', 'new_alarms'))
+            regression |= any(changes[key] for key in ('exact_lost', 'complete_lost', 'new_alarms', 'new_extra_spans'))
     print(json.dumps(result, sort_keys=True, indent=2))
     return 2 if regression else 0
 

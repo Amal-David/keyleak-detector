@@ -38,13 +38,13 @@
       "status": "complete"
     },
     "tp": 33,
-    "fp": 4,
+    "fp": 3,
     "fn": 7,
-    "tn": 56,
+    "tn": 57,
     "unlabelled": 0,
-    "precision": 0.8918918918918919,
+    "precision": 0.9166666666666666,
     "recall": 0.825,
-    "f1": 0.8571428571428571,
+    "f1": 0.868421052631579,
     "model": "egemma-gbt-v2"
   },
   "keyleak_formats": {

@@ -3,151 +3,6 @@
     "modes": {
       "model": {
         "all": {
-          "all_labelled_lines": 5673,
-          "any_file": 6438,
-          "any_labelled_line": 6432,
-          "expected_line": 5881,
-          "files": 14040
-        },
-        "families": {
-          "char_format": {
-            "all_labelled_lines": 9,
-            "any_file": 9,
-            "any_labelled_line": 9,
-            "expected_line": 9,
-            "files": 1080
-          },
-          "composition": {
-            "all_labelled_lines": 0,
-            "any_file": 0,
-            "any_labelled_line": 0,
-            "expected_line": 0,
-            "files": 540
-          },
-          "contextual": {
-            "all_labelled_lines": 1079,
-            "any_file": 1259,
-            "any_labelled_line": 1259,
-            "expected_line": 1259,
-            "files": 1620
-          },
-          "control": {
-            "all_labelled_lines": 798,
-            "any_file": 798,
-            "any_labelled_line": 798,
-            "expected_line": 798,
-            "files": 810
-          },
-          "encoding": {
-            "all_labelled_lines": 2700,
-            "any_file": 3124,
-            "any_labelled_line": 3124,
-            "expected_line": 2700,
-            "files": 5670
-          },
-          "indirection": {
-            "all_labelled_lines": 148,
-            "any_file": 178,
-            "any_labelled_line": 178,
-            "expected_line": 148,
-            "files": 540
-          },
-          "multi_encoding": {
-            "all_labelled_lines": 855,
-            "any_file": 965,
-            "any_labelled_line": 965,
-            "expected_line": 883,
-            "files": 2430
-          },
-          "splitting": {
-            "all_labelled_lines": 84,
-            "any_file": 105,
-            "any_labelled_line": 99,
-            "expected_line": 84,
-            "files": 1350
-          }
-        }
-      },
-      "rules": {
-        "all": {
-          "all_labelled_lines": 2597,
-          "any_file": 3046,
-          "any_labelled_line": 3046,
-          "expected_line": 2926,
-          "files": 14040
-        },
-        "families": {
-          "char_format": {
-            "all_labelled_lines": 0,
-            "any_file": 0,
-            "any_labelled_line": 0,
-            "expected_line": 0,
-            "files": 1080
-          },
-          "composition": {
-            "all_labelled_lines": 0,
-            "any_file": 0,
-            "any_labelled_line": 0,
-            "expected_line": 0,
-            "files": 540
-          },
-          "contextual": {
-            "all_labelled_lines": 1079,
-            "any_file": 1259,
-            "any_labelled_line": 1259,
-            "expected_line": 1259,
-            "files": 1620
-          },
-          "control": {
-            "all_labelled_lines": 719,
-            "any_file": 719,
-            "any_labelled_line": 719,
-            "expected_line": 719,
-            "files": 810
-          },
-          "encoding": {
-            "all_labelled_lines": 681,
-            "any_file": 834,
-            "any_labelled_line": 834,
-            "expected_line": 744,
-            "files": 5670
-          },
-          "indirection": {
-            "all_labelled_lines": 30,
-            "any_file": 60,
-            "any_labelled_line": 60,
-            "expected_line": 30,
-            "files": 540
-          },
-          "multi_encoding": {
-            "all_labelled_lines": 86,
-            "any_file": 172,
-            "any_labelled_line": 172,
-            "expected_line": 172,
-            "files": 2430
-          },
-          "splitting": {
-            "all_labelled_lines": 2,
-            "any_file": 2,
-            "any_labelled_line": 2,
-            "expected_line": 2,
-            "files": 1350
-          }
-        }
-      }
-    },
-    "sha256": "8a7e1826c901ace950971e36a269688800d9f27ae452b45f69e946e6f128cf77",
-    "sources": {
-      "context_model.json": "dc58f3fd124094e33eae06fae846705eec1e0f6b93c5b9185b14d72b087157f9",
-      "context_model.py": "1ccfde2a47f45cc9e834217fe6a3aa517636e2bf42fc57b24f3396202ef3e456",
-      "detectors.py": "2f1412ffc29f191c17db3d50bc4968c05c5d289ed4925374976c0c396c965d2f",
-      "local_scanner.py": "221b57558505b2034bd85b115876f20335534b75bb8cc1b7014a0ea9ae75b5a7"
-    }
-  },
-  "retained": {
-    "modes": {
-      "model": {
-        "all": {
           "all_labelled_lines": 6121,
           "any_file": 6943,
           "any_labelled_line": 6937,
@@ -286,6 +141,151 @@
       "context_model.json": "dc58f3fd124094e33eae06fae846705eec1e0f6b93c5b9185b14d72b087157f9",
       "context_model.py": "fed162441623e7e386b23c2a429fc0138bd9d92e21788405b833aa15d4842e97",
       "detectors.py": "2f1412ffc29f191c17db3d50bc4968c05c5d289ed4925374976c0c396c965d2f",
+      "local_scanner.py": "221b57558505b2034bd85b115876f20335534b75bb8cc1b7014a0ea9ae75b5a7"
+    }
+  },
+  "retained": {
+    "modes": {
+      "model": {
+        "all": {
+          "all_labelled_lines": 6743,
+          "any_file": 7639,
+          "any_labelled_line": 7633,
+          "expected_line": 6923,
+          "files": 14040
+        },
+        "families": {
+          "char_format": {
+            "all_labelled_lines": 237,
+            "any_file": 297,
+            "any_labelled_line": 297,
+            "expected_line": 237,
+            "files": 1080
+          },
+          "composition": {
+            "all_labelled_lines": 0,
+            "any_file": 0,
+            "any_labelled_line": 0,
+            "expected_line": 0,
+            "files": 540
+          },
+          "contextual": {
+            "all_labelled_lines": 1079,
+            "any_file": 1259,
+            "any_labelled_line": 1259,
+            "expected_line": 1259,
+            "files": 1620
+          },
+          "control": {
+            "all_labelled_lines": 802,
+            "any_file": 802,
+            "any_labelled_line": 802,
+            "expected_line": 802,
+            "files": 810
+          },
+          "encoding": {
+            "all_labelled_lines": 3117,
+            "any_file": 3598,
+            "any_labelled_line": 3598,
+            "expected_line": 3117,
+            "files": 5670
+          },
+          "indirection": {
+            "all_labelled_lines": 148,
+            "any_file": 178,
+            "any_labelled_line": 178,
+            "expected_line": 148,
+            "files": 540
+          },
+          "multi_encoding": {
+            "all_labelled_lines": 1276,
+            "any_file": 1400,
+            "any_labelled_line": 1400,
+            "expected_line": 1276,
+            "files": 2430
+          },
+          "splitting": {
+            "all_labelled_lines": 84,
+            "any_file": 105,
+            "any_labelled_line": 99,
+            "expected_line": 84,
+            "files": 1350
+          }
+        }
+      },
+      "rules": {
+        "all": {
+          "all_labelled_lines": 2597,
+          "any_file": 3046,
+          "any_labelled_line": 3046,
+          "expected_line": 2926,
+          "files": 14040
+        },
+        "families": {
+          "char_format": {
+            "all_labelled_lines": 0,
+            "any_file": 0,
+            "any_labelled_line": 0,
+            "expected_line": 0,
+            "files": 1080
+          },
+          "composition": {
+            "all_labelled_lines": 0,
+            "any_file": 0,
+            "any_labelled_line": 0,
+            "expected_line": 0,
+            "files": 540
+          },
+          "contextual": {
+            "all_labelled_lines": 1079,
+            "any_file": 1259,
+            "any_labelled_line": 1259,
+            "expected_line": 1259,
+            "files": 1620
+          },
+          "control": {
+            "all_labelled_lines": 719,
+            "any_file": 719,
+            "any_labelled_line": 719,
+            "expected_line": 719,
+            "files": 810
+          },
+          "encoding": {
+            "all_labelled_lines": 681,
+            "any_file": 834,
+            "any_labelled_line": 834,
+            "expected_line": 744,
+            "files": 5670
+          },
+          "indirection": {
+            "all_labelled_lines": 30,
+            "any_file": 60,
+            "any_labelled_line": 60,
+            "expected_line": 30,
+            "files": 540
+          },
+          "multi_encoding": {
+            "all_labelled_lines": 86,
+            "any_file": 172,
+            "any_labelled_line": 172,
+            "expected_line": 172,
+            "files": 2430
+          },
+          "splitting": {
+            "all_labelled_lines": 2,
+            "any_file": 2,
+            "any_labelled_line": 2,
+            "expected_line": 2,
+            "files": 1350
+          }
+        }
+      }
+    },
+    "sha256": "8a7e1826c901ace950971e36a269688800d9f27ae452b45f69e946e6f128cf77",
+    "sources": {
+      "context_model.json": "dc58f3fd124094e33eae06fae846705eec1e0f6b93c5b9185b14d72b087157f9",
+      "context_model.py": "b1bd4397cb6ea254ab30beac1bc7cb041df85670f1f8d01dbf48bee2b98849a3",
+      "detectors.py": "439e693dc47094a09faac0f950a59b96e38f50c50ee2b154f719c0bf8695d66a",
       "local_scanner.py": "221b57558505b2034bd85b115876f20335534b75bb8cc1b7014a0ea9ae75b5a7"
     }
   }
