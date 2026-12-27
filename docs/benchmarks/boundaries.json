@@ -2,13 +2,74 @@
   "baseline": {
     "provider": "0.1.0-beta.15",
     "sources": {
-      "benchmark_context.py": "1949662b6698689bf6fcd1c2c8d28d9132b770be6e034b5152111a29410d07fb",
-      "context_model.json": "dc58f3fd124094e33eae06fae846705eec1e0f6b93c5b9185b14d72b087157f9",
-      "context_model.py": "b1bd4397cb6ea254ab30beac1bc7cb041df85670f1f8d01dbf48bee2b98849a3",
+      "benchmark_context.py": "2bb0e535c0aa22e6d8f59c2bde5309717b033cb67dcc39685950f64ec05b82e9",
+      "context_model.json": "116c47063a3eda47e327c5b80dfc29268dd59aa7954bc375e2f5dec3eb6356b7",
+      "context_model.py": "e3cce46a9004d51f94862c06f216cb85a943568e9597c1dbb1b31b9f1aa3eed1",
       "detectors.py": "439e693dc47094a09faac0f950a59b96e38f50c50ee2b154f719c0bf8695d66a",
-      "local_scanner.py": "221b57558505b2034bd85b115876f20335534b75bb8cc1b7014a0ea9ae75b5a7"
+      "local_scanner.py": "855ffb96b1125f02f61fce152ad1ab8b746d2a22cac0027848636ceca0b9968f"
     },
     "suites": {
+      "applications": {
+        "freeze": {
+          "records": 1332,
+          "sha256": "a4f2a647b4bd48d80871b35feee0ecff9b86d02bf2f425a5b8794c3641e2a26c",
+          "suite": "applications"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 141,
+            "complete": 141,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 141,
+            "extra_spans": 0,
+            "missed": 481,
+            "partial": 2,
+            "positive": 576,
+            "positive_alerts": 143,
+            "targets": 624
+          },
+          "formats": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 624,
+            "partial": 0,
+            "positive": 576,
+            "positive_alerts": 0,
+            "targets": 624
+          },
+          "model": {
+            "all_complete": 429,
+            "complete": 477,
+            "control": 756,
+            "control_alerts": 1,
+            "exact": 477,
+            "extra_spans": 5,
+            "missed": 139,
+            "partial": 8,
+            "positive": 576,
+            "positive_alerts": 443,
+            "targets": 624
+          },
+          "rules": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 624,
+            "partial": 0,
+            "positive": 576,
+            "positive_alerts": 0,
+            "targets": 624
+          }
+        }
+      },
       "assignments": {
         "freeze": {
           "records": 1200,
@@ -23,10 +84,10 @@
             "control_alerts": 0,
             "exact": 231,
             "extra_spans": 0,
-            "missed": 351,
-            "partial": 18,
+            "missed": 349,
+            "partial": 20,
             "positive": 600,
-            "positive_alerts": 249,
+            "positive_alerts": 251,
             "targets": 600
           },
           "formats": {
@@ -43,16 +104,16 @@
             "targets": 600
           },
           "model": {
-            "all_complete": 539,
-            "complete": 539,
+            "all_complete": 550,
+            "complete": 550,
             "control": 600,
             "control_alerts": 0,
-            "exact": 539,
+            "exact": 550,
             "extra_spans": 0,
-            "missed": 45,
-            "partial": 16,
+            "missed": 33,
+            "partial": 17,
             "positive": 600,
-            "positive_alerts": 555,
+            "positive_alerts": 567,
             "targets": 600
           },
           "rules": {
@@ -67,6 +128,67 @@
             "positive": 600,
             "positive_alerts": 0,
             "targets": 600
+          }
+        }
+      },
+      "communications": {
+        "freeze": {
+          "records": 1200,
+          "sha256": "7cfcfb7146431fb87ba6f88e007e319a71d2ef81c6e1a72d2215422c7bb2903b",
+          "suite": "communications"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 155,
+            "complete": 180,
+            "control": 720,
+            "control_alerts": 57,
+            "exact": 180,
+            "extra_spans": 0,
+            "missed": 316,
+            "partial": 20,
+            "positive": 480,
+            "positive_alerts": 187,
+            "targets": 516
+          },
+          "formats": {
+            "all_complete": 12,
+            "complete": 12,
+            "control": 720,
+            "control_alerts": 0,
+            "exact": 12,
+            "extra_spans": 0,
+            "missed": 504,
+            "partial": 0,
+            "positive": 480,
+            "positive_alerts": 12,
+            "targets": 516
+          },
+          "model": {
+            "all_complete": 183,
+            "complete": 206,
+            "control": 720,
+            "control_alerts": 74,
+            "exact": 206,
+            "extra_spans": 1,
+            "missed": 300,
+            "partial": 10,
+            "positive": 480,
+            "positive_alerts": 206,
+            "targets": 516
+          },
+          "rules": {
+            "all_complete": 12,
+            "complete": 12,
+            "control": 720,
+            "control_alerts": 0,
+            "exact": 12,
+            "extra_spans": 0,
+            "missed": 504,
+            "partial": 0,
+            "positive": 480,
+            "positive_alerts": 12,
+            "targets": 516
           }
         }
       },
@@ -139,6 +261,67 @@
           }
         }
       },
+      "development": {
+        "freeze": {
+          "records": 2000,
+          "sha256": "e1792b5657eeb26a9e70ca6ab1338c0b9aa018a48db06eb6106f351f1d25840c",
+          "suite": "development"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 177,
+            "complete": 197,
+            "control": 1200,
+            "control_alerts": 10,
+            "exact": 197,
+            "extra_spans": 0,
+            "missed": 621,
+            "partial": 14,
+            "positive": 800,
+            "positive_alerts": 200,
+            "targets": 832
+          },
+          "formats": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 1200,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 832,
+            "partial": 0,
+            "positive": 800,
+            "positive_alerts": 0,
+            "targets": 832
+          },
+          "model": {
+            "all_complete": 570,
+            "complete": 602,
+            "control": 1200,
+            "control_alerts": 33,
+            "exact": 602,
+            "extra_spans": 1,
+            "missed": 223,
+            "partial": 7,
+            "positive": 800,
+            "positive_alerts": 584,
+            "targets": 832
+          },
+          "rules": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 1200,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 832,
+            "partial": 0,
+            "positive": 800,
+            "positive_alerts": 0,
+            "targets": 832
+          }
+        }
+      },
       "exam": {
         "freeze": {
           "records": 1890,
@@ -147,16 +330,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 246,
-            "complete": 246,
+            "all_complete": 249,
+            "complete": 249,
             "control": 1050,
             "control_alerts": 40,
-            "exact": 246,
+            "exact": 249,
             "extra_spans": 0,
-            "missed": 579,
+            "missed": 576,
             "partial": 15,
             "positive": 840,
-            "positive_alerts": 261,
+            "positive_alerts": 264,
             "targets": 840
           },
           "formats": {
@@ -173,16 +356,16 @@
             "targets": 840
           },
           "model": {
-            "all_complete": 483,
-            "complete": 483,
+            "all_complete": 528,
+            "complete": 528,
             "control": 1050,
             "control_alerts": 91,
-            "exact": 470,
+            "exact": 514,
             "extra_spans": 7,
-            "missed": 346,
+            "missed": 301,
             "partial": 11,
             "positive": 840,
-            "positive_alerts": 501,
+            "positive_alerts": 545,
             "targets": 840
           },
           "rules": {
@@ -208,16 +391,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 457,
-            "complete": 457,
+            "all_complete": 467,
+            "complete": 467,
             "control": 840,
             "control_alerts": 28,
-            "exact": 446,
+            "exact": 456,
             "extra_spans": 0,
-            "missed": 215,
+            "missed": 205,
             "partial": 0,
             "positive": 672,
-            "positive_alerts": 457,
+            "positive_alerts": 467,
             "targets": 672
           },
           "formats": {
@@ -234,16 +417,16 @@
             "targets": 672
           },
           "model": {
-            "all_complete": 374,
-            "complete": 374,
+            "all_complete": 416,
+            "complete": 416,
             "control": 840,
             "control_alerts": 23,
-            "exact": 374,
+            "exact": 416,
             "extra_spans": 0,
-            "missed": 298,
+            "missed": 256,
             "partial": 0,
             "positive": 672,
-            "positive_alerts": 374,
+            "positive_alerts": 416,
             "targets": 672
           },
           "rules": {
@@ -269,16 +452,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 298,
-            "complete": 298,
+            "all_complete": 302,
+            "complete": 302,
             "control": 896,
             "control_alerts": 0,
-            "exact": 298,
+            "exact": 302,
             "extra_spans": 0,
-            "missed": 470,
+            "missed": 466,
             "partial": 0,
             "positive": 768,
-            "positive_alerts": 298,
+            "positive_alerts": 302,
             "targets": 768
           },
           "formats": {
@@ -295,16 +478,16 @@
             "targets": 768
           },
           "model": {
-            "all_complete": 506,
-            "complete": 506,
+            "all_complete": 558,
+            "complete": 558,
             "control": 896,
-            "control_alerts": 19,
-            "exact": 506,
+            "control_alerts": 1,
+            "exact": 558,
             "extra_spans": 0,
-            "missed": 262,
+            "missed": 210,
             "partial": 0,
             "positive": 768,
-            "positive_alerts": 506,
+            "positive_alerts": 558,
             "targets": 768
           },
           "rules": {
@@ -356,16 +539,16 @@
             "targets": 576
           },
           "model": {
-            "all_complete": 475,
-            "complete": 475,
+            "all_complete": 495,
+            "complete": 495,
             "control": 720,
             "control_alerts": 2,
-            "exact": 475,
+            "exact": 495,
             "extra_spans": 0,
-            "missed": 99,
+            "missed": 79,
             "partial": 2,
             "positive": 576,
-            "positive_alerts": 477,
+            "positive_alerts": 497,
             "targets": 576
           },
           "rules": {
@@ -400,7 +583,7 @@
           },
           "model": {
             "control": 2880,
-            "control_alerts": 48
+            "control_alerts": 0
           },
           "rules": {
             "control": 2880,
@@ -416,16 +599,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 264,
-            "complete": 264,
+            "all_complete": 265,
+            "complete": 265,
             "control": 832,
             "control_alerts": 33,
-            "exact": 256,
+            "exact": 257,
             "extra_spans": 0,
-            "missed": 376,
+            "missed": 375,
             "partial": 0,
             "positive": 640,
-            "positive_alerts": 264,
+            "positive_alerts": 265,
             "targets": 640
           },
           "formats": {
@@ -442,16 +625,16 @@
             "targets": 640
           },
           "model": {
-            "all_complete": 442,
-            "complete": 442,
+            "all_complete": 473,
+            "complete": 473,
             "control": 832,
             "control_alerts": 36,
-            "exact": 423,
+            "exact": 454,
             "extra_spans": 0,
-            "missed": 198,
+            "missed": 167,
             "partial": 0,
             "positive": 640,
-            "positive_alerts": 442,
+            "positive_alerts": 473,
             "targets": 640
           },
           "rules": {
@@ -477,16 +660,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 130,
-            "complete": 130,
+            "all_complete": 131,
+            "complete": 131,
             "control": 720,
             "control_alerts": 10,
-            "exact": 128,
+            "exact": 129,
             "extra_spans": 0,
-            "missed": 347,
+            "missed": 346,
             "partial": 3,
             "positive": 480,
-            "positive_alerts": 133,
+            "positive_alerts": 134,
             "targets": 480
           },
           "formats": {
@@ -503,16 +686,16 @@
             "targets": 480
           },
           "model": {
-            "all_complete": 412,
-            "complete": 412,
+            "all_complete": 426,
+            "complete": 426,
             "control": 720,
             "control_alerts": 32,
-            "exact": 410,
+            "exact": 424,
             "extra_spans": 1,
-            "missed": 63,
+            "missed": 49,
             "partial": 5,
             "positive": 480,
-            "positive_alerts": 417,
+            "positive_alerts": 431,
             "targets": 480
           },
           "rules": {
@@ -565,13 +748,13 @@
             "targets": 497
           },
           "model": {
-            "all_complete": 86,
-            "complete": 359,
+            "all_complete": 89,
+            "complete": 366,
             "control": 137,
             "control_alerts": 5,
-            "exact": 336,
+            "exact": 343,
             "extra_spans": 0,
-            "missed": 138,
+            "missed": 131,
             "partial": 0,
             "positive": 166,
             "positive_alerts": 134,
@@ -626,16 +809,16 @@
             "targets": 504
           },
           "model": {
-            "all_complete": 316,
-            "complete": 316,
+            "all_complete": 321,
+            "complete": 321,
             "control": 720,
             "control_alerts": 21,
-            "exact": 316,
+            "exact": 321,
             "extra_spans": 0,
-            "missed": 176,
+            "missed": 171,
             "partial": 12,
             "positive": 504,
-            "positive_alerts": 328,
+            "positive_alerts": 333,
             "targets": 504
           },
           "rules": {
@@ -687,16 +870,16 @@
             "targets": 648
           },
           "model": {
-            "all_complete": 532,
-            "complete": 532,
+            "all_complete": 538,
+            "complete": 538,
             "control": 756,
             "control_alerts": 21,
-            "exact": 532,
+            "exact": 538,
             "extra_spans": 0,
-            "missed": 116,
+            "missed": 110,
             "partial": 0,
             "positive": 648,
-            "positive_alerts": 532,
+            "positive_alerts": 538,
             "targets": 648
           },
           "rules": {
@@ -781,13 +964,113 @@
   "retained": {
     "provider": "0.1.0-beta.15",
     "sources": {
-      "benchmark_context.py": "1949662b6698689bf6fcd1c2c8d28d9132b770be6e034b5152111a29410d07fb",
-      "context_model.json": "116c47063a3eda47e327c5b80dfc29268dd59aa7954bc375e2f5dec3eb6356b7",
-      "context_model.py": "e3cce46a9004d51f94862c06f216cb85a943568e9597c1dbb1b31b9f1aa3eed1",
+      "benchmark_context.py": "2bb0e535c0aa22e6d8f59c2bde5309717b033cb67dcc39685950f64ec05b82e9",
+      "context_model.json": "7231c41855aaebc6a1c69b4f8eaac33030276aa5faa26b702e10723896deb69e",
+      "context_model.py": "f68816d3db7597aee0e2b61233f3b440fdba24c5f81ce72626495b3fffc66584",
       "detectors.py": "439e693dc47094a09faac0f950a59b96e38f50c50ee2b154f719c0bf8695d66a",
-      "local_scanner.py": "855ffb96b1125f02f61fce152ad1ab8b746d2a22cac0027848636ceca0b9968f"
+      "local_scanner.py": "ad83c7eb4149741f71a43724eee81e4f621104b4be55b81156110a4e3af1222e"
     },
     "suites": {
+      "applications": {
+        "changes": {
+          "both": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 1,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "formats": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "model": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 5,
+            "complete_lost": 0,
+            "exact_gained": 16,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "rules": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          }
+        },
+        "freeze": {
+          "records": 1332,
+          "sha256": "a4f2a647b4bd48d80871b35feee0ecff9b86d02bf2f425a5b8794c3641e2a26c",
+          "suite": "applications"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 142,
+            "complete": 142,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 142,
+            "extra_spans": 0,
+            "missed": 480,
+            "partial": 2,
+            "positive": 576,
+            "positive_alerts": 144,
+            "targets": 624
+          },
+          "formats": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 624,
+            "partial": 0,
+            "positive": 576,
+            "positive_alerts": 0,
+            "targets": 624
+          },
+          "model": {
+            "all_complete": 445,
+            "complete": 493,
+            "control": 756,
+            "control_alerts": 1,
+            "exact": 493,
+            "extra_spans": 0,
+            "missed": 123,
+            "partial": 8,
+            "positive": 576,
+            "positive_alerts": 454,
+            "targets": 624
+          },
+          "rules": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 756,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 624,
+            "partial": 0,
+            "positive": 576,
+            "positive_alerts": 0,
+            "targets": 624
+          }
+        },
+        "paired_exit": 0
+      },
       "assignments": {
         "changes": {
           "both": {
@@ -812,7 +1095,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 11,
+            "exact_gained": 0,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -840,10 +1123,10 @@
             "control_alerts": 0,
             "exact": 231,
             "extra_spans": 0,
-            "missed": 349,
-            "partial": 20,
+            "missed": 348,
+            "partial": 21,
             "positive": 600,
-            "positive_alerts": 251,
+            "positive_alerts": 252,
             "targets": 600
           },
           "formats": {
@@ -885,7 +1168,108 @@
             "positive_alerts": 0,
             "targets": 600
           }
-        }
+        },
+        "paired_exit": 0
+      },
+      "communications": {
+        "changes": {
+          "both": {
+            "cleared_alarms": 23,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 11,
+            "exact_lost": 0,
+            "new_alarms": 5,
+            "new_extra_spans": 0
+          },
+          "formats": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "model": {
+            "cleared_alarms": 20,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 16,
+            "exact_lost": 0,
+            "new_alarms": 5,
+            "new_extra_spans": 0
+          },
+          "rules": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          }
+        },
+        "freeze": {
+          "records": 1200,
+          "sha256": "7cfcfb7146431fb87ba6f88e007e319a71d2ef81c6e1a72d2215422c7bb2903b",
+          "suite": "communications"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 162,
+            "complete": 191,
+            "control": 720,
+            "control_alerts": 39,
+            "exact": 191,
+            "extra_spans": 0,
+            "missed": 305,
+            "partial": 20,
+            "positive": 480,
+            "positive_alerts": 195,
+            "targets": 516
+          },
+          "formats": {
+            "all_complete": 12,
+            "complete": 12,
+            "control": 720,
+            "control_alerts": 0,
+            "exact": 12,
+            "extra_spans": 0,
+            "missed": 504,
+            "partial": 0,
+            "positive": 480,
+            "positive_alerts": 12,
+            "targets": 516
+          },
+          "model": {
+            "all_complete": 195,
+            "complete": 222,
+            "control": 720,
+            "control_alerts": 59,
+            "exact": 222,
+            "extra_spans": 1,
+            "missed": 283,
+            "partial": 11,
+            "positive": 480,
+            "positive_alerts": 221,
+            "targets": 516
+          },
+          "rules": {
+            "all_complete": 12,
+            "complete": 12,
+            "control": 720,
+            "control_alerts": 0,
+            "exact": 12,
+            "extra_spans": 0,
+            "missed": 504,
+            "partial": 0,
+            "positive": 480,
+            "positive_alerts": 12,
+            "targets": 516
+          }
+        },
+        "paired_exit": 2
       },
       "context": {
         "changes": {
@@ -992,15 +1376,16 @@
             "positive_alerts": 30,
             "targets": 340
           }
-        }
+        },
+        "paired_exit": 0
       },
-      "exam": {
+      "development": {
         "changes": {
           "both": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 3,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 3,
+            "exact_gained": 8,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1015,12 +1400,112 @@
             "new_extra_spans": 0
           },
           "model": {
+            "cleared_alarms": 11,
+            "cleared_extra_spans": 1,
+            "complete_lost": 0,
+            "exact_gained": 100,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "rules": {
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 44,
+            "exact_gained": 0,
             "exact_lost": 0,
             "new_alarms": 0,
+            "new_extra_spans": 0
+          }
+        },
+        "freeze": {
+          "records": 2000,
+          "sha256": "e1792b5657eeb26a9e70ca6ab1338c0b9aa018a48db06eb6106f351f1d25840c",
+          "suite": "development"
+        },
+        "modes": {
+          "both": {
+            "all_complete": 185,
+            "complete": 205,
+            "control": 1200,
+            "control_alerts": 7,
+            "exact": 205,
+            "extra_spans": 0,
+            "missed": 613,
+            "partial": 14,
+            "positive": 800,
+            "positive_alerts": 208,
+            "targets": 832
+          },
+          "formats": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 1200,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 832,
+            "partial": 0,
+            "positive": 800,
+            "positive_alerts": 0,
+            "targets": 832
+          },
+          "model": {
+            "all_complete": 670,
+            "complete": 702,
+            "control": 1200,
+            "control_alerts": 22,
+            "exact": 702,
+            "extra_spans": 0,
+            "missed": 123,
+            "partial": 7,
+            "positive": 800,
+            "positive_alerts": 679,
+            "targets": 832
+          },
+          "rules": {
+            "all_complete": 0,
+            "complete": 0,
+            "control": 1200,
+            "control_alerts": 0,
+            "exact": 0,
+            "extra_spans": 0,
+            "missed": 832,
+            "partial": 0,
+            "positive": 800,
+            "positive_alerts": 0,
+            "targets": 832
+          }
+        },
+        "paired_exit": 0
+      },
+      "exam": {
+        "changes": {
+          "both": {
+            "cleared_alarms": 7,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 10,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "formats": {
+            "cleared_alarms": 0,
+            "cleared_extra_spans": 0,
+            "complete_lost": 0,
+            "exact_gained": 0,
+            "exact_lost": 0,
+            "new_alarms": 0,
+            "new_extra_spans": 0
+          },
+          "model": {
+            "cleared_alarms": 24,
+            "cleared_extra_spans": 7,
+            "complete_lost": 0,
+            "exact_gained": 65,
+            "exact_lost": 0,
+            "new_alarms": 1,
             "new_extra_spans": 0
           },
           "rules": {
@@ -1040,16 +1525,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 249,
-            "complete": 249,
+            "all_complete": 259,
+            "complete": 259,
             "control": 1050,
-            "control_alerts": 40,
-            "exact": 249,
+            "control_alerts": 33,
+            "exact": 259,
             "extra_spans": 0,
-            "missed": 576,
+            "missed": 566,
             "partial": 15,
             "positive": 840,
-            "positive_alerts": 264,
+            "positive_alerts": 274,
             "targets": 840
           },
           "formats": {
@@ -1066,16 +1551,16 @@
             "targets": 840
           },
           "model": {
-            "all_complete": 528,
-            "complete": 528,
+            "all_complete": 593,
+            "complete": 593,
             "control": 1050,
-            "control_alerts": 91,
-            "exact": 514,
-            "extra_spans": 7,
-            "missed": 301,
+            "control_alerts": 68,
+            "exact": 579,
+            "extra_spans": 0,
+            "missed": 236,
             "partial": 11,
             "positive": 840,
-            "positive_alerts": 545,
+            "positive_alerts": 604,
             "targets": 840
           },
           "rules": {
@@ -1091,17 +1576,18 @@
             "positive_alerts": 17,
             "targets": 840
           }
-        }
+        },
+        "paired_exit": 2
       },
       "fresh": {
         "changes": {
           "both": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 28,
             "cleared_extra_spans": 0,
-            "complete_lost": 0,
-            "exact_gained": 10,
-            "exact_lost": 0,
-            "new_alarms": 0,
+            "complete_lost": 1,
+            "exact_gained": 3,
+            "exact_lost": 1,
+            "new_alarms": 5,
             "new_extra_spans": 0
           },
           "formats": {
@@ -1114,12 +1600,12 @@
             "new_extra_spans": 0
           },
           "model": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 23,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 42,
+            "exact_gained": 8,
             "exact_lost": 0,
-            "new_alarms": 0,
+            "new_alarms": 5,
             "new_extra_spans": 0
           },
           "rules": {
@@ -1139,16 +1625,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 467,
-            "complete": 467,
+            "all_complete": 469,
+            "complete": 469,
             "control": 840,
-            "control_alerts": 28,
-            "exact": 456,
+            "control_alerts": 5,
+            "exact": 458,
             "extra_spans": 0,
-            "missed": 205,
+            "missed": 203,
             "partial": 0,
             "positive": 672,
-            "positive_alerts": 467,
+            "positive_alerts": 469,
             "targets": 672
           },
           "formats": {
@@ -1165,16 +1651,16 @@
             "targets": 672
           },
           "model": {
-            "all_complete": 416,
-            "complete": 416,
+            "all_complete": 424,
+            "complete": 424,
             "control": 840,
-            "control_alerts": 23,
-            "exact": 416,
+            "control_alerts": 5,
+            "exact": 424,
             "extra_spans": 0,
-            "missed": 256,
+            "missed": 248,
             "partial": 0,
             "positive": 672,
-            "positive_alerts": 416,
+            "positive_alerts": 424,
             "targets": 672
           },
           "rules": {
@@ -1190,7 +1676,8 @@
             "positive_alerts": 0,
             "targets": 672
           }
-        }
+        },
+        "paired_exit": 2
       },
       "generalization": {
         "changes": {
@@ -1198,7 +1685,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 4,
+            "exact_gained": 16,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1213,10 +1700,10 @@
             "new_extra_spans": 0
           },
           "model": {
-            "cleared_alarms": 18,
+            "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 52,
+            "exact_gained": 58,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1238,16 +1725,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 302,
-            "complete": 302,
+            "all_complete": 318,
+            "complete": 318,
             "control": 896,
             "control_alerts": 0,
-            "exact": 302,
+            "exact": 318,
             "extra_spans": 0,
-            "missed": 466,
+            "missed": 450,
             "partial": 0,
             "positive": 768,
-            "positive_alerts": 302,
+            "positive_alerts": 318,
             "targets": 768
           },
           "formats": {
@@ -1264,16 +1751,16 @@
             "targets": 768
           },
           "model": {
-            "all_complete": 558,
-            "complete": 558,
+            "all_complete": 616,
+            "complete": 616,
             "control": 896,
             "control_alerts": 1,
-            "exact": 558,
+            "exact": 616,
             "extra_spans": 0,
-            "missed": 210,
+            "missed": 152,
             "partial": 0,
             "positive": 768,
-            "positive_alerts": 558,
+            "positive_alerts": 616,
             "targets": 768
           },
           "rules": {
@@ -1289,7 +1776,8 @@
             "positive_alerts": 9,
             "targets": 768
           }
-        }
+        },
+        "paired_exit": 0
       },
       "holdout": {
         "changes": {
@@ -1297,7 +1785,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 0,
+            "exact_gained": 7,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1315,7 +1803,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 20,
+            "exact_gained": 21,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1337,16 +1825,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 297,
-            "complete": 297,
+            "all_complete": 304,
+            "complete": 304,
             "control": 720,
             "control_alerts": 0,
-            "exact": 297,
+            "exact": 304,
             "extra_spans": 0,
-            "missed": 276,
+            "missed": 269,
             "partial": 3,
             "positive": 576,
-            "positive_alerts": 300,
+            "positive_alerts": 307,
             "targets": 576
           },
           "formats": {
@@ -1363,16 +1851,16 @@
             "targets": 576
           },
           "model": {
-            "all_complete": 495,
-            "complete": 495,
+            "all_complete": 516,
+            "complete": 516,
             "control": 720,
             "control_alerts": 2,
-            "exact": 495,
+            "exact": 516,
             "extra_spans": 0,
-            "missed": 79,
+            "missed": 58,
             "partial": 2,
             "positive": 576,
-            "positive_alerts": 497,
+            "positive_alerts": 518,
             "targets": 576
           },
           "rules": {
@@ -1388,7 +1876,8 @@
             "positive_alerts": 0,
             "targets": 576
           }
-        }
+        },
+        "paired_exit": 0
       },
       "noise": {
         "changes": {
@@ -1411,7 +1900,7 @@
             "new_extra_spans": 0
           },
           "model": {
-            "cleared_alarms": 48,
+            "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
             "exact_gained": 0,
@@ -1451,15 +1940,16 @@
             "control": 2880,
             "control_alerts": 0
           }
-        }
+        },
+        "paired_exit": 0
       },
       "panel": {
         "changes": {
           "both": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 24,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 1,
+            "exact_gained": 3,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1474,12 +1964,12 @@
             "new_extra_spans": 0
           },
           "model": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 27,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 31,
+            "exact_gained": 14,
             "exact_lost": 0,
-            "new_alarms": 0,
+            "new_alarms": 8,
             "new_extra_spans": 0
           },
           "rules": {
@@ -1499,16 +1989,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 265,
-            "complete": 265,
+            "all_complete": 268,
+            "complete": 268,
             "control": 832,
-            "control_alerts": 33,
-            "exact": 257,
+            "control_alerts": 9,
+            "exact": 260,
             "extra_spans": 0,
-            "missed": 375,
+            "missed": 372,
             "partial": 0,
             "positive": 640,
-            "positive_alerts": 265,
+            "positive_alerts": 268,
             "targets": 640
           },
           "formats": {
@@ -1525,16 +2015,16 @@
             "targets": 640
           },
           "model": {
-            "all_complete": 473,
-            "complete": 473,
+            "all_complete": 487,
+            "complete": 487,
             "control": 832,
-            "control_alerts": 36,
-            "exact": 454,
+            "control_alerts": 17,
+            "exact": 468,
             "extra_spans": 0,
-            "missed": 167,
+            "missed": 153,
             "partial": 0,
             "positive": 640,
-            "positive_alerts": 473,
+            "positive_alerts": 487,
             "targets": 640
           },
           "rules": {
@@ -1550,15 +2040,16 @@
             "positive_alerts": 22,
             "targets": 640
           }
-        }
+        },
+        "paired_exit": 2
       },
       "reserve": {
         "changes": {
           "both": {
-            "cleared_alarms": 0,
+            "cleared_alarms": 7,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 1,
+            "exact_gained": 6,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1573,10 +2064,10 @@
             "new_extra_spans": 0
           },
           "model": {
-            "cleared_alarms": 0,
-            "cleared_extra_spans": 0,
+            "cleared_alarms": 28,
+            "cleared_extra_spans": 1,
             "complete_lost": 0,
-            "exact_gained": 14,
+            "exact_gained": 23,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1598,16 +2089,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 131,
-            "complete": 131,
+            "all_complete": 137,
+            "complete": 137,
             "control": 720,
-            "control_alerts": 10,
-            "exact": 129,
+            "control_alerts": 3,
+            "exact": 135,
             "extra_spans": 0,
-            "missed": 346,
+            "missed": 340,
             "partial": 3,
             "positive": 480,
-            "positive_alerts": 134,
+            "positive_alerts": 140,
             "targets": 480
           },
           "formats": {
@@ -1624,16 +2115,16 @@
             "targets": 480
           },
           "model": {
-            "all_complete": 426,
-            "complete": 426,
+            "all_complete": 449,
+            "complete": 449,
             "control": 720,
-            "control_alerts": 32,
-            "exact": 424,
-            "extra_spans": 1,
-            "missed": 49,
+            "control_alerts": 4,
+            "exact": 447,
+            "extra_spans": 0,
+            "missed": 26,
             "partial": 5,
             "positive": 480,
-            "positive_alerts": 431,
+            "positive_alerts": 454,
             "targets": 480
           },
           "rules": {
@@ -1649,7 +2140,8 @@
             "positive_alerts": 8,
             "targets": 480
           }
-        }
+        },
+        "paired_exit": 0
       },
       "tamarillo": {
         "changes": {
@@ -1675,7 +2167,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 7,
+            "exact_gained": 30,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1724,16 +2216,16 @@
             "targets": 497
           },
           "model": {
-            "all_complete": 89,
-            "complete": 366,
+            "all_complete": 106,
+            "complete": 396,
             "control": 137,
             "control_alerts": 5,
-            "exact": 343,
+            "exact": 373,
             "extra_spans": 0,
-            "missed": 131,
+            "missed": 101,
             "partial": 0,
             "positive": 166,
-            "positive_alerts": 134,
+            "positive_alerts": 136,
             "targets": 497
           },
           "rules": {
@@ -1749,7 +2241,8 @@
             "positive_alerts": 117,
             "targets": 497
           }
-        }
+        },
+        "paired_exit": 0
       },
       "transfer": {
         "changes": {
@@ -1757,7 +2250,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 0,
+            "exact_gained": 1,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1775,9 +2268,9 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 5,
+            "exact_gained": 2,
             "exact_lost": 0,
-            "new_alarms": 0,
+            "new_alarms": 1,
             "new_extra_spans": 0
           },
           "rules": {
@@ -1797,16 +2290,16 @@
         },
         "modes": {
           "both": {
-            "all_complete": 210,
-            "complete": 210,
+            "all_complete": 211,
+            "complete": 211,
             "control": 720,
             "control_alerts": 0,
-            "exact": 210,
+            "exact": 211,
             "extra_spans": 0,
-            "missed": 279,
+            "missed": 278,
             "partial": 15,
             "positive": 504,
-            "positive_alerts": 225,
+            "positive_alerts": 226,
             "targets": 504
           },
           "formats": {
@@ -1823,16 +2316,16 @@
             "targets": 504
           },
           "model": {
-            "all_complete": 321,
-            "complete": 321,
+            "all_complete": 323,
+            "complete": 323,
             "control": 720,
-            "control_alerts": 21,
-            "exact": 321,
+            "control_alerts": 22,
+            "exact": 323,
             "extra_spans": 0,
-            "missed": 171,
+            "missed": 169,
             "partial": 12,
             "positive": 504,
-            "positive_alerts": 333,
+            "positive_alerts": 335,
             "targets": 504
           },
           "rules": {
@@ -1848,7 +2341,8 @@
             "positive_alerts": 0,
             "targets": 504
           }
-        }
+        },
+        "paired_exit": 2
       },
       "validation": {
         "changes": {
@@ -1874,7 +2368,7 @@
             "cleared_alarms": 0,
             "cleared_extra_spans": 0,
             "complete_lost": 0,
-            "exact_gained": 6,
+            "exact_gained": 5,
             "exact_lost": 0,
             "new_alarms": 0,
             "new_extra_spans": 0
@@ -1922,16 +2416,16 @@
             "targets": 648
           },
           "model": {
-            "all_complete": 538,
-            "complete": 538,
+            "all_complete": 543,
+            "complete": 543,
             "control": 756,
             "control_alerts": 21,
-            "exact": 538,
+            "exact": 543,
             "extra_spans": 0,
-            "missed": 110,
+            "missed": 105,
             "partial": 0,
             "positive": 648,
-            "positive_alerts": 538,
+            "positive_alerts": 543,
             "targets": 648
           },
           "rules": {
@@ -1947,7 +2441,8 @@
             "positive_alerts": 12,
             "targets": 648
           }
-        }
+        },
+        "paired_exit": 0
       },
       "weio": {
         "changes": {
@@ -2047,7 +2542,8 @@
             "positive_alerts": 18,
             "targets": 28
           }
-        }
+        },
+        "paired_exit": 0
       }
     }
   }

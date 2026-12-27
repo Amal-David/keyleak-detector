@@ -12,7 +12,8 @@ from unittest.mock import patch
 
 from scripts import benchmark_context
 from scripts.benchmark_cases import (
-    assignments, exam, fresh, generalization, holdout, noise, panel, public, reserve, transfer, validation,
+    applications, assignments, communications, development, exam, fresh, generalization,
+    holdout, noise, panel, public, reserve, transfer, validation,
 )
 from scripts.benchmark_context import (
     FROZEN_SHA256, SEED, Record, byte_span, challenge, fingerprint, measure, transitions,
@@ -25,7 +26,8 @@ class ChallengeTest(unittest.TestCase):
         self.assertEqual(fingerprint(rows), FROZEN_SHA256['context'])
         self.assertEqual(fingerprint(assignments.assignment_cases(Record)), FROZEN_SHA256['assignments'])
         self.assertEqual(fingerprint(transfer.generate()), FROZEN_SHA256['transfer'])
-        for module in (holdout, validation, reserve, generalization, noise, panel, exam, fresh):
+        for module in (holdout, validation, reserve, generalization, noise, panel, exam, fresh,
+                       applications, communications, development):
             name = module.__name__.split('.')[-1]
             with self.subTest(suite=name):
                 self.assertEqual(fingerprint(module.generate(Record)), FROZEN_SHA256[name])

@@ -1,5 +1,9 @@
 # Lessons
 
+- Separate model selection from release evaluation. Fix the model, parser and
+  thresholds before opening independent tests. Publish new misses and false
+  alarms alongside aggregate changes, including failures on earlier suites.
+
 - When the model size budget is flexible, compare larger trained candidates on
   the same inputs. Report exact gains, new false alarms, packaged size and CPU
   cost. Keep a fresh evaluation set outside model selection.

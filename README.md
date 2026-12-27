@@ -66,15 +66,13 @@ The model runs on text, including reconstructed source maps. The browser app, Ch
 
 ## Measured results
 
-The optional **KeyLeak GBT v3** model keeps the original 96 trees and adds a second classifier with 200 trees for uncertain matches. Its weights occupy 77,790 bytes, up from 26,562. It runs locally on CPU with no extra inference dependencies.
+The optional **KeyLeak GBT v4** runs locally on CPU. Its 192,086 bytes of weights include 260 new trees that judge whether a literal belongs to a credential field or refers to something nearby, such as its name or fingerprint. No extra inference dependency is required.
 
-On the [last blind synthetic test](docs/benchmarks/README.md#complete-credential-matches), v3 matched **416 of 672 credentials exactly**, up from 374. Both versions flagged 23 of 840 controls. The test is now public regression data.
+On [two new blind synthetic sets](docs/benchmarks/README.md#complete-credential-matches), v4 matched **715 of 1,140 credentials exactly**, up from 683 with v3. It flagged 60 of 1,476 benign documents, down from 75. Code and configuration improved from 477 to 493 exact matches out of 624. Notes and logs were harder, with 222 of 516 exact matches. The scanner cleared 20 false alarms there and introduced five.
 
-On [Tamarillo](docs/benchmarks/README.md#independent-document-tests), v3 with the built-in rules matched 343 of 497 exact spans, up from 336. Enabling both optional checks matched 348 and flagged 136 of 166 positive documents, with two false alarms on 137 controls. Gitleaks flagged 110 positive documents and CredSweeper 112, both with zero false alarms. Tamarillo's separate training split contributed to v3.
+On [3,851 generated snippets](docs/benchmarks/README.md#generated-text-and-lookalikes), v4 found 1,474 of 2,144 positive lines, up from 1,380. It flagged 23 negative lines, up from 13. A line hit can cover the wrong part of a value. Use these results to choose a configuration for evaluation on your own approved data.
 
-The shared bearer-token rule now captures punctuation and padding. In [720 synthetic header cases](docs/benchmarks/README.md#release-and-log-coverage), complete masking rose from 96 to 720. The CLI, web app and extension use the updated rule.
-
-On [3,851 generated snippets](docs/benchmarks/README.md#generated-text-and-lookalikes), the rules found 276 of 2,144 positive lines. The previous model found 1,231. With v3, KeyLeak found **1,380**, with the same 13 alerts on 6,146 negative lines. It still missed 764 positive lines. These synthetic results include no live credential verification.
+The built-in rules run first. The model can add or remove uncertain model leads. It cannot suppress a provider-rule finding. The shared bearer-token rule covers punctuation and padding in [720 synthetic header cases](docs/benchmarks/README.md#release-and-log-coverage).
 
 ## Pick a way to run it
 

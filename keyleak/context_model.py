@@ -95,6 +95,22 @@ _DESCRIPTOR = re.compile(
 )
 _BINDING = re.compile(r"""([\w.-]{1,48})["'\x60\]\}]{0,2}[ \t]*(?:[:=]|=>|:=|is\b|,|\()[ \t]*["'\x60]?$""", re.I)
 _RUN = re.compile(r"[^A-Za-z0-9]+|[a-z]+|[A-Z]+|[0-9]+")
+_ROLE_MARGIN = 4.0
+_TOKEN = re.compile(r"(?<![\w!$%#+*~^/-])[\w!@$%#+*~^/.-]{5,159}[\w!@$%#+*~^/-]={0,2}(?![\w!$%#+*~^/-])")
+_QUOTED = re.compile(r"""[^"'\x60\r\n“”«»「」‘’<>\\{}]{6,160}(?=["'\x60”»」’])""")
+_ROLE_QUOTES = {'"': '"', "'": "'", chr(96): chr(96), '“': '”', '«': '»', '「': '」', '‘': '’'}
+_CREDENTIAL = re.compile(_ROLE.pattern + "|" + _PASSWORD_LABELS + r"|auth|(?:master|client|recovery)[ _-]?key", re.I)
+_ASCII_CREDENTIAL = re.compile(_CREDENTIAL.pattern, re.ASCII)
+_META_WORD = re.compile(
+    r"hash|sha\d*|digest|checksum|trace|fingerprint|thumbprint|version|label|alias|uuid|serial|"
+    r"identifier|revision|artifact|name|ticket|address|handle|path|format|hint|schema|file|"
+    r"policy|expiry|expired|public|(?:^|[\s_-])id\b|reference|\bref\b|length|_ref\b|_type\b", re.I,
+)
+_INSTRUCTION = re.compile(r"\b(?:enter|paste|using|use|type|share|copy|set|temporary|provide|current|new|expires|change|rotate)\b", re.I)
+_LOOKUP = re.compile(r"\b(?:env|environment|environ|getenv|secretmanager|vault|get|read|load|lookup|fetch)\b|[.$]\{|\.env\b|://|\{\{", re.I)
+_EXAMPLE = re.compile(r"example|sample|placeholder|dummy|fictional|mock|fake|demo|redacted|(?:\b|_)test(?:\b|_)", re.I)
+_SEPARATOR = re.compile(r"[\[\](){},;&|\n]")
+_ASSIGN = re.compile(r"""(?:=|:|\bis\b|\bas\b|\bwas\b|\bto\b|→|=>)[ \t]*["'\x60“«]?$""", re.I)
 
 
 def candidates(text, folded=None):
@@ -160,7 +176,7 @@ def features(text, start, end):
     ]
 
 
-def extended_features(text, start, end, vector):
+def extended_features(text, start, end, vector, *, role=False):
     """Extend the base vector with binding, cue distance and character-run features."""
     value = text[start:end]
     left = text[max(0, start - 96):start]
@@ -171,7 +187,8 @@ def extended_features(text, start, end, vector):
     for cue in _ROLE.finditer(left):
         distance = len(left) - cue.end()
     runs = _RUN.findall(value)
-    return [
+    distinct = len(set(value.lower()))
+    result = [
         *vector, int(bool(field)), int(bool(_ROLE.search(name))), int(bool(_DESCRIPTOR.search(name))),
         distance, int(bool(_DESCRIPTOR.search(left[-28:]))),
         int(bool(_ROLE.search(right))), int(bool(_DESCRIPTOR.search(right))),
@@ -181,18 +198,74 @@ def extended_features(text, start, end, vector):
         len(runs), max(map(len, runs)), len(runs[0]), len(runs[-1]),
         int(value[0].isalpha()), int(value[-1].isdigit()), int(value[0] in "$@"), int(value[-1] in "!@#$%"),
         sum(c.isdecimal() for c in value[:4]), sum(c.isdecimal() for c in value[-4:]),
-        len(set(value.lower())), int(bool(re.search("[A-Z][a-z]", value))),
+        distinct, int(bool(re.search("[A-Z][a-z]", value))),
         int(bool(re.search(r"[\d#]+[!@#$%]|[!@#$%]\d", value))), int(bool(re.search(r"[!@#$%]", value))),
         int(bool(re.fullmatch(r"[a-fA-F\d]+", value))), int(value.isascii() and value.isidentifier()),
+    ]
+    if role:
+        result.extend(_role_features(value, left, right, name, distinct))
+    return result
+
+
+def role_candidates(text, folded=None):
+    """Propose whole quoted literals and individual tokens in source order."""
+    cues = _ASCII_CREDENTIAL.finditer(folded) if folded is not None else _CREDENTIAL.finditer(text)
+    cue = next(cues, None)
+    if cue is None:
+        return
+    for match in _TOKEN.finditer(text):
+        start, end = match.span()
+        while cue and cue.end() < start - 96:
+            cue = next(cues, None)
+        if not cue:
+            break
+        if cue.start() >= end + 48:
+            continue
+        if start and text[start - 1] in _ROLE_QUOTES:
+            quoted = _QUOTED.match(text, start)
+            if quoted and quoted.end() > end and text[quoted.end()] == _ROLE_QUOTES[text[start - 1]]:
+                yield quoted
+        yield match
+
+
+def _role_features(value, left, right, name, distinct):
+    """Measure which credential or metadata label is closest to a value."""
+    last = max(_CREDENTIAL.finditer(left), key=re.Match.end, default=None)
+    following = _CREDENTIAL.search(right)
+    attribute = max(_META_WORD.finditer(left), key=re.Match.end, default=None)
+    gap = left[last.end():] if last else left
+    prefix = right[:following.start()] if following else right
+    return [
+        int(bool(last)), len(gap), int(bool(following)), len(prefix),
+        int(bool(attribute)), len(left) - attribute.end() if attribute else 100,
+        int(bool(attribute and last and attribute.end() > last.end())),
+        int(bool(_META_WORD.search(gap))), int(bool(_META_WORD.search(prefix))),
+        int(bool(_META_WORD.search(name))), int(bool(_META_WORD.search(value))),
+        int(bool(_META_WORD.search(left[-30:]))), int(bool(_META_WORD.search(right[:24]))),
+        int(bool(_EXAMPLE.search(left))), int(bool(_EXAMPLE.search(right))), int(bool(_EXAMPLE.search(value))),
+        int(bool(_CREDENTIAL.search(value))), int(bool(_CREDENTIAL.search(name))),
+        int(bool(_INSTRUCTION.search(left))), int(bool(_INSTRUCTION.search(right))),
+        int(bool(_LOOKUP.search(left[-32:]))), int(bool(_LOOKUP.search(value))),
+        int(bool(_REFERENCE.search(left))), int(bool(_PUBLIC.search(right))),
+        int(bool(_METADATA.search(left))), int(bool(_ASSIGN.search(left))),
+        int(bool(_SEPARATOR.search(gap))), int(bool(_SEPARATOR.search(prefix))),
+        int("\n" in gap), int("\n" in prefix), int("=" in gap), int(":" in gap),
+        int(bool(re.search(r"[\w.-]+[=:.]", gap))), int(bool(re.search(r"[\w.-]+[=:.]", prefix))),
+        int(bool(re.match(r"""["']?\s*[:(=]""", right))),
+        int(bool(left and right and _ROLE_QUOTES.get(left[-1]) == right[0])),
+        int(bool(re.search(r"[\w./@\\]$", left))), int(bool(re.match(r"[\w/@\\]|\.\w", right))),
+        int(bool(re.search(r"[./\\#:&?@]", value))), int(value.endswith("=")),
+        int(value.startswith(("$", "/", ".", "@"))), int(value.islower()), int(value.isupper()),
+        distinct * 100 // len(value),
     ]
 
 
 @cache
 def weights():
     data = json.loads(files("keyleak").joinpath("context_model.json").read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or not all(isinstance(data.get(k), list) and data[k] for k in ("base", "context")):
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), list) and data[k] for k in ("base", "context", "role")):
         raise ValueError("Incomplete context model")
-    return data["base"], data["context"]
+    return data["base"], data["context"], data["role"]
 
 
 def margin(vector, trees):
@@ -333,10 +406,7 @@ def _reconsider(text, start, end, vector, trees):
     return margin(extended_features(text, start, end, vector), trees) >= (MIN_MARGIN if mixed else 3.5)
 
 
-def model_matches(text, folded, rule_spans, *, provider_formats=False):
-    """Score after rules so even public-by-design provider hits take precedence."""
-    trees, context = weights()
-    rule_spans.sort(reverse=True)
+def _initial_matches(text, folded, rule_spans, trees, context, provider_formats):
     decisions = {}
     emitted_end = 0
     ordinary = ((match, None) for match in candidates(text, folded))
@@ -387,3 +457,71 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
                     continue
             emitted_end = end
             yield match
+
+
+def _eligible_literal(text, match, provider_formats):
+    start, end = match.span()
+    value = match[0]
+    if value.isdigit() or (value.isalpha() and value.islower()):
+        return False
+    if value.startswith(("/", ".", "$")) or _SIGNAL.search(value) or _ENV_VARIABLE.fullmatch(value):
+        return False
+    left = text[max(0, start - 48):start]
+    if provider_formats and not (_PASSWORD.search(left) or (end - start <= 12 and _CODE.search(left))):
+        return False
+    if _METADATA.search(left) or _ENV_LOOKUP.search(left) or _ENV_REFERENCE.fullmatch(value):
+        return False
+    if left.endswith(("$", "/", "{", "@")) or text[end:end + 1] in ("@", "/"):
+        return False
+    return not (_META_WORD.search(left[-22:]) or _EXAMPLE.search(left))
+
+
+def model_matches(text, folded, rule_spans, *, provider_formats=False):
+    """Keep provider spans authoritative and emit nonoverlapping model leads in order."""
+    base, context, role = weights()
+    rule_spans.sort(reverse=True)
+    initial = _initial_matches(text, folded, rule_spans.copy(), base, context, provider_formats)
+    prior = next(initial, None)
+    end = 0
+    scores = {}
+    for match in role_candidates(text, folded):
+        start, stop = match.span()
+        while prior and prior.end() <= start:
+            end = prior.end()
+            yield prior
+            prior = next(initial, None)
+        if start < end:
+            continue
+        reviewing = prior is not None and prior.span() == match.span()
+        if reviewing:
+            # Only reconsider an existing lead if its context could denote
+            # a reference, example, label or field name.
+            left = text[max(0, start - 48):start]
+            if not (_META_WORD.search(left) or _EXAMPLE.search(left) or _LOOKUP.search(left)
+                    or _SIGNAL.search(match[0])):
+                continue
+        else:
+            if prior and prior.start() < stop:
+                continue
+            while rule_spans and rule_spans[-1][1] <= start:
+                rule_spans.pop()
+            if rule_spans and rule_spans[-1][0] < stop:
+                continue
+            if not _eligible_literal(text, match, provider_formats):
+                continue
+        vector = tuple(extended_features(text, start, stop, features(text, start, stop), role=True))
+        if vector not in scores:
+            if len(scores) >= 1024:
+                scores.clear()
+            scores[vector] = margin(vector, role)
+        if reviewing:
+            if scores[vector] >= -_ROLE_MARGIN:
+                yield prior
+            end = stop
+            prior = next(initial, None)
+        elif scores[vector] >= _ROLE_MARGIN:
+            yield match
+            end = stop
+    if prior:
+        yield prior
+    yield from initial

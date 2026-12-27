@@ -1,36 +1,50 @@
 # Local secret detection benchmarks
 
-Use the Fresh set to judge the change on previously unseen synthetic data. The public scanner comparisons show how many alerts a reviewer would receive. Document-level hits can hide partial matches.
+The independent tests below show a smaller gain than the development test. Start there to judge v4. Review the individual regressions and runtime costs before enabling model alerts in CI.
 
 **Scope.** This is a development run on macOS ARM64 with Python 3.12.9. The unreleased KeyLeak build still reports version 0.9.1. Use the code and weights from the same Git revision as this report. No scanner used live credential validation. Only aggregate results are included here.
 
 ## Complete credential matches
 
-[Paired results](boundaries.json) compare [a773d94](https://github.com/Amal-David/keyleak-detector/commit/a773d94d252284dc15dce12c5a9800b4723a9132) with this revision. Both scans use the built-in rules and `--context-model`. Exact hits have the labelled start and end. A wider match counts as complete if it contains the entire value. Partial matches overlap only part of a value. Each control counts once if it triggers any alert.
+[Paired results](boundaries.json) compare [v3 at 210c1a4](https://github.com/Amal-David/keyleak-detector/commit/210c1a4ce78c2e558701eba074ae078affb70d08) with v4. Both use the built-in rules and `--context-model`. An exact hit starts and ends at the labelled boundaries. A wider hit is complete if it contains the entire value. A partial match overlaps only part of it. A control counts once if it triggers any alert.
+
+### Two blind tests
+
+Two evaluators independently wrote the [applications](../../scripts/benchmark_cases/applications.py) and [communications](../../scripts/benchmark_cases/communications.py) generators without reading the scanner, training data or earlier benchmarks. They verified the labels and supplied digests. The model, parser and decision thresholds were fixed before scoring either set. Neither set was used for follow-up tuning.
 
 | Synthetic set | Exact before | Exact now | Partial before → now | Control alerts before → now |
 | --- | ---: | ---: | ---: | ---: |
-| Fresh | 374/672 | 416/672 | 0 → 0 | 23 → 23 of 840 |
-| Exam | 470/840 | 514/840 | 11 → 11 | 91 → 91 of 1,050 |
-| Panel | 423/640 | 454/640 | 0 → 0 | 36 → 36 of 832 |
-| Generalization | 506/768 | 558/768 | 0 → 0 | 19 → 1 of 896 |
-| Noise | — | — | — | 48 → 0 of 2,880 |
-| Reserve | 410/480 | 424/480 | 5 → 5 | 32 → 32 of 720 |
-| Validation | 532/648 | 538/648 | 0 → 0 | 21 → 21 of 756 |
-| Prior holdout | 475/576 | 495/576 | 2 → 2 | 2 → 2 of 720 |
-| Tamarillo | 336/497 | 343/497 | 0 → 0 | 5 → 5 of 137 |
+| Applications | 477/624 | 493/624 | 8 → 8 | 1 → 1 of 756 |
+| Communications | 206/516 | 222/516 | 10 → 11 | 74 → 59 of 720 |
+
+Across 2,532 documents, exact recall rose from **59.9% to 62.7%** (683 to 715 of 1,140). Control alerts fell from 75 to 60 of 1,476. Every previously exact or complete match survived. The communications set gained 16 exact matches but still missed 283 targets entirely. Twenty previously noisy controls became quiet and five previously quiet controls raised new alerts. That triggers the strict paired check even though the net count improved.
+
+These are synthetic documents with correlated template variations. They do not establish an error rate on production software. The application set contained 624 unique target values and the communications set 516. Neither set shared an exact document or labelled value with the 33,275 distinct texts or 7,149 distinct credential values checked across the training and augmentation sources. All released sets are now regression data.
+
+### Development and earlier tests
+
+The release criterion was more exact hits without an increase in total control alerts across the two blind sets. A separate [development set](../../scripts/benchmark_cases/development.py) was used to compare candidate models and select thresholds. The selected model gained 100 exact hits on development and 32 on the two blind tests combined. The development improvement would overstate the gain on unseen examples.
+
+| Synthetic set | Exact before | Exact now | Partial before → now | Control alerts before → now |
+| --- | ---: | ---: | ---: | ---: |
+| Development | 602/832 | 702/832 | 7 → 7 | 33 → 22 of 1,200 |
+| Fresh | 416/672 | 424/672 | 0 → 0 | 23 → 5 of 840 |
+| Exam | 514/840 | 579/840 | 11 → 11 | 91 → 68 of 1,050 |
+| Panel | 454/640 | 468/640 | 0 → 0 | 36 → 17 of 832 |
+| Generalization | 558/768 | 616/768 | 0 → 0 | 1 → 1 of 896 |
+| Noise | — | — | — | 0 → 0 of 2,880 |
+| Reserve | 424/480 | 447/480 | 5 → 5 | 32 → 4 of 720 |
+| Validation | 538/648 | 543/648 | 0 → 0 | 21 → 21 of 756 |
+| Prior holdout | 495/576 | 516/576 | 2 → 2 | 2 → 2 of 720 |
+| Tamarillo | 343/497 | 373/497 | 0 → 0 | 5 → 5 of 137 |
 | Weio | 18/28 | 18/28 | 10 → 10 | 0 → 0 of 24 |
-| Assignments | 539/600 | 550/600 | 16 → 17 | 0 → 0 of 600 |
-| Transfer | 316/504 | 321/504 | 12 → 12 | 21 → 21 of 720 |
+| Assignments | 550/600 | 550/600 | 17 → 17 | 0 → 0 of 600 |
+| Transfer | 321/504 | 323/504 | 12 → 12 | 21 → 22 of 720 |
 | Context | 307/340 | 307/340 | 0 → 0 | 0 → 0 of 320 |
 
-**Blind evaluation.** The final model and scanner were fixed before opening Fresh. An independent evaluator generated these 1,512 unique records. Exact coverage rose from 55.7% to 61.9%, with the same 23 control alerts. The scanner still missed 256 of 672 values. Reused templates limit generalization. All these sets are now public regression data.
+The earlier 13 suites were diagnostic only for this revision. With the broad model, exact hits rose from 4,938 to 5,164 of 6,593. Control alerts fell from 232 to 145 of 10,495, including 102 cleared alerts and 15 new ones. The model did not lose an exact target in that mode. With both model and formats enabled, the Fresh suite lost one previously exact target and gained three. The rules-only and formats-only outputs were unchanged on all sets.
 
-**Development history.** Other evaluators supplied Generalization, Panel, Exam and Noise. The first Generalization run gained 54 exact matches and added one control alert on an identifier. The next candidate gained 42 on Panel but added 12 control alerts. A later version gained 46 on Exam and added one control alert. These results informed changes to cue distance, reference handling, metadata exclusions and training. Noise has only benign records. All 48 cleared alerts in that set came from the same localization-key template. The other eight suites were already available for development.
-
-**Paired checks.** Across all 13 sets, exact hits rose from 4,706 to 4,938 of 6,593. Control alerts fell from 298 to 232 of 10,495. These totals include the metadata changes and are weighted by example count. No mode lost a previously exact or complete target, flagged a previously quiet control or added an unrelated span on a positive record. One more target received a partial match with the broad model. The checks can miss changes in severity and secondary matches overlapping an existing target.
-
-**Overlap check.** No exact text or labelled target from the five new sets occurred among the 6,160 distinct texts or 3,663 labelled credential values in the three downloaded training inputs. The same checks found no overlap for Tamarillo's Phi-4 test split or Weio. Similar templates may still occur, especially across the two Tamarillo splits.
+**Strict paired failures.** Communications, Fresh, Exam, Panel and Transfer returned exit 2. The [JSON](boundaries.json) records each exit and the new and cleared alerts by mode. The paired comparison detects a new control alert, a lost exact or complete match and a new unrelated span on a positive document. It does not compare severity or secondary overlapping matches.
 
 ### Synthetic robustness benchmark
 
@@ -38,14 +52,14 @@ Use the Fresh set to judge the change on previously unseen synthetic data. The p
 
 | Files with a finding | Rules, both revisions | Rules + model before | Rules + model now |
 | --- | ---: | ---: | ---: |
-| At the primary expected line | 2,926 | 6,923 | 6,923 |
-| At any labelled line | 3,046 | 7,633 | 7,635 |
-| At every labelled line | 2,597 | 6,743 | 6,743 |
-| Anywhere in the file | 3,046 | 7,639 | 7,650 |
+| At the primary expected line | 2,926 | 6,923 | 7,652 |
+| At any labelled line | 3,046 | 7,635 | 8,505 |
+| At every labelled line | 2,597 | 6,743 | 7,472 |
+| Anywhere in the file | 3,046 | 7,650 | 8,521 |
 
 All 14,040 files are positive, including the 810 in the group called `control`. The scorer reads UTF-8 members in memory and checks finding start lines. The manifest is never sent to the scanner. An alert can point to a different string on that line. These counts cannot establish recovery of an encoded value, precision, or the number of individual regressions.
 
-The primary-line score stayed flat in every family. Composition remained at 0 of 540 and splitting at 84 of 1,350. The extra 11 file alerts did not increase the count of files with hits on every labelled line.
+The primary-line score gained 729 files. Composition rose from 0 to 300 of 540 and splitting from 84 to 167 of 1,350. Finding the line does not mean that the scanner decoded or reconstructed the underlying credential.
 
 ### Earlier experiments
 
@@ -53,7 +67,7 @@ The primary-line score stayed flat in every family. Composition remained at 0 of
 
 ## Release and log coverage
 
-This rules-only comparison covers fa6f731 and a773d94. V3 does not change the shared rules.
+This historical comparison covers fa6f731 and a773d94. V4 does not change the shared rules.
 
 [Coverage results](coverage.json) · [Offline fixture generator](../../scripts/benchmark_coverage.py)
 
@@ -74,13 +88,13 @@ Each cell gives **positive documents flagged / benign documents flagged**. One f
 | Scanner | [Tamarillo](tamarillo.json) 166 positive, 137 benign | [Weio](weio.json) 28 positive, 24 benign | [Secret Scan Corpus](javad.json) 40 positive, 60 benign |
 | --- | ---: | ---: | ---: |
 | KeyLeak rules | 117 / 2 | 18 / 0 | 25 / 0 |
-| Rules + context model | 134 / 5 | 28 / 0 | 33 / 3 |
+| Rules + context model | 136 / 5 | 28 / 0 | 33 / 3 |
 | Rules + formats | 119 / 2 | 18 / 0 | 29 / 0 |
 | Rules + formats + focused model | 136 / 2 | 18 / 0 | 32 / 1 |
 | Gitleaks | 110 / 0 | 5 / 0 | 15 / 4 |
 | CredSweeper | 112 / 0 | 0 / 0 | 32 / 1 |
 
-- [Tamarillo](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/tree/6aff3d2484475f14b6cbb633308b083153d1a5e4) (Apache-2.0). From the 467-document Phi-4 test split, include the 166 documents containing password, API key, auth token, database URI or private key labels and the 137 hard negatives. Exclude 164 documents labelled solely for personal information. With both options KeyLeak flagged 24 more positive documents than CredSweeper and two more negatives. It matched 348 of 497 spans exactly and fully covered another 23. Only 91 of 166 positive documents had every labelled credential fully covered. The separate Qwen3 training split contributed to v3. The broad model rose from 336 to 343 exact matches without changing the document counts.
+- [Tamarillo](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/tree/6aff3d2484475f14b6cbb633308b083153d1a5e4) (Apache-2.0). From the 467-document Phi-4 test split, include the 166 documents containing password, API key, auth token, database URI or private key labels and the 137 hard negatives. Exclude 164 documents labelled solely for personal information. With both options KeyLeak flagged 24 more positive documents than CredSweeper and two more negatives. It matched 348 of 497 spans exactly and fully covered another 23. Only 91 of 166 positive documents had every labelled credential fully covered. The Qwen3 split contributed to training. With the broad model, exact hits rose from 343 to 373 and positive documents flagged rose from 134 to 136.
 - [Weio](https://huggingface.co/datasets/weio-ops/pii-and-secret-redaction-eval-100/tree/2a57ba9ade2ca39ae137fc40d6e488bd1d8f511e) (MIT, free shard). Include API key, bearer token, PEM private key and benign rows. The model alone with built-in rules flagged all positive documents but covered only 18 values exactly. The other ten labels include the bearer scheme and separator. The scanner captured every credential byte in those ten cases and the original labels still score them as partial.
 - [Secret Scan Corpus](https://huggingface.co/datasets/Javad787/secret-scan-corpus/tree/ed69c519c900c7d3c8991640da16587961d25847) (MIT). Use the root manifest's 100 file labels. Every synthetic credential deliberately contains a fake marker. KeyLeak with both options tied CredSweeper at 32 hits and one false alarm. The broad classifier gained one positive at the cost of two additional false alarms.
 
@@ -88,14 +102,14 @@ Each cell gives **positive documents flagged / benign documents flagged**. One f
 
 [Machine-readable results](egemma-generated.json) · [Dataset revision](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic/tree/46103d2b35a1c67c0216becc3307e12009778eb3/generated)
 
-The two input files contain 4,000 generated snippets. Keeping the first occurrence of each exact text left 3,851 files with 2,144 positive and 6,146 negative lines. With the context model, KeyLeak found 1,104 more positive lines than the rules alone. Its false alarm rate was 13/6,146 (0.21%).
+The two input files contain 4,000 generated snippets. Keeping the first occurrence of each exact text left 3,851 documents with 2,144 positive and 6,146 negative lines. V4 found 94 more positive lines than v3 while flagging 23 negative lines, up from 13. Precision fell from 99.1% to 98.5%.
 
 | Scanner | Hits | Misses | False alarms | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | KeyLeak rules | 276 | 1868 | 0 | 100.0% | 12.9% | 22.8% |
-| Rules + context model | 1380 | 764 | 13 | 99.1% | 64.4% | 78.0% |
+| Rules + context model | 1474 | 670 | 23 | 98.5% | 68.8% | 81.0% |
 | Rules + formats | 325 | 1819 | 5 | 98.5% | 15.2% | 26.3% |
-| Rules + formats + focused model | 469 | 1675 | 11 | 97.7% | 21.9% | 35.7% |
+| Rules + formats + focused model | 471 | 1673 | 11 | 97.7% | 22.0% | 35.9% |
 | Gitleaks | 778 | 1366 | 24 | 97.0% | 36.3% | 52.8% |
 | CredSweeper | 543 | 1601 | 437 | 55.4% | 25.3% | 34.8% |
 
@@ -108,7 +122,7 @@ The two input files contain 4,000 generated snippets. Keeping the first occurren
 | Scanner | Hits | Misses | False alarms | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | KeyLeak rules | 17 | 127 | 2 | 89.5% | 11.8% | 20.9% |
-| Rules + context model | 68 | 76 | 2 | 97.1% | 47.2% | 63.6% |
+| Rules + context model | 71 | 73 | 2 | 97.3% | 49.3% | 65.4% |
 | Rules + formats | 24 | 120 | 2 | 92.3% | 16.7% | 28.2% |
 | Rules + formats + focused model | 47 | 97 | 2 | 95.9% | 32.6% | 48.7% |
 | Gitleaks | 13 | 131 | 2 | 86.7% | 9.0% | 16.4% |
@@ -140,18 +154,18 @@ Only the 56 rows marked `credential` were included. The scorer used each row's `
 
 ## Live pipe measurements
 
-[Baseline timings](stream-baseline.json) · [V3 timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
+[Baseline timings](stream-baseline.json) · [V4 timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
 
 Each of five fresh processes per mode read 1,001 synthetic lines. The producer wrote one provider token, flushed, and waited for KeyLeak to emit the correct alert **before closing stdin**. It then sent 1,000 more lines, including a password and a second provider token. The harness checked positions, the gate exit, output redaction and complete coverage on every run.
 
 | Configuration | Alerts per run | Median first alert including startup | Median subsequent lines/second |
 | --- | ---: | ---: | ---: |
-| a773d94 rules | 2 | 171.26 ms | 35,691.5 |
-| Current rules | 2 | 138.87 ms | 31,558.4 |
-| a773d94 rules + v2 | 3 | 186.36 ms | 22,184.3 |
-| Current rules + v3 | 3 | 141.50 ms | 22,683.7 |
+| V3 rules | 2 | 329.98 ms | 17,482.0 |
+| V4 rules | 2 | 105.92 ms | 39,329.7 |
+| V3 rules + model | 3 | 195.73 ms | 24,319.4 |
+| V4 rules + model | 3 | 119.84 ms | 23,317.4 |
 
-The baseline ran first on the same host. The model throughput ranges overlap, and throughput changed even for the unchanged rules. The stream consists mostly of clean records. Inputs with many uncertain values near credential labels can cost more CPU because they trigger the second model. These short measurements include process and pipe overhead.
+The baseline ran first. Throughput varied substantially even with identical rules. The model throughput ranges overlap. Startup and pipe timings depend on host load. A separate five-round [installed-wheel comparison](../../scripts/benchmark_inspect.py) alternated the order and checked the same synthetic markers and offsets. With the model enabled, median inspection time rose from 89 to 143 ms for the JavaScript bundle and from 348 to 413 ms for the service log. Measure on representative local inputs before enabling the model on a large tree.
 
 ## Replay the boundary and coverage tests
 
@@ -160,17 +174,26 @@ Use Python 3.12 with the formats extra installed. The commands copy the same ben
 ```bash
 set -eu
 before="$(mktemp -d)"
-git archive a773d94d252284dc15dce12c5a9800b4723a9132 | tar -x -C "$before"
+git archive 210c1a4ce78c2e558701eba074ae078affb70d08 | tar -x -C "$before"
 cp -R scripts/benchmark_cases scripts/benchmark_context.py scripts/benchmark_coverage.py "$before/scripts/"
-for suite in context transfer assignments holdout validation reserve generalization panel exam noise fresh; do
+regressions=0
+for suite in applications communications development context transfer assignments holdout validation reserve generalization panel exam noise fresh; do
   python "$before/scripts/benchmark_context.py" --suite "$suite" --provider-formats > "$before/$suite.json"
-  python scripts/benchmark_context.py --suite "$suite" --provider-formats --baseline "$before/$suite.json"
+  if python scripts/benchmark_context.py --suite "$suite" --provider-formats --baseline "$before/$suite.json" > "$before/$suite-current.json"; then
+    echo "$suite passed"
+  else
+    code=$?
+    [ "$code" -eq 2 ] && [ -s "$before/$suite-current.json" ] || exit "$code"
+    echo "$suite reported a regression"
+    regressions=2
+  fi
 done
+echo "Paired status $regressions. Reports in $before"
 python "$before/scripts/benchmark_coverage.py"
 python scripts/benchmark_coverage.py
 ```
 
-The paired command exits 2 on a lost exact match, a lost complete target, a new control alert or a new unrelated span in a positive record. Both runs must use the same scorer SHA-256, input fingerprint, modes and provider version. The runner checks group totals against outcomes. Positional hashes compare unrelated findings without recording credential values. The local `outcomes` field records E for exact, C for wider complete, P for partial, M for missed, A for an alert and Q for quiet. The published summary omits the per-record data.
+The paired command exits 2 on a lost exact match, a lost complete target, a new control alert or a new unrelated span in a positive record. Both runs must use the same scorer SHA-256, input fingerprint, modes and provider version. The runner checks group totals against outcomes. Positional hashes compare unrelated findings without recording credential values. The local `outcomes` field records E for exact, C for wider complete, P for partial, M for missed, A for an alert and Q for quiet. The published summary omits the per-record data. The loop collects every result. In CI, run `exit "$regressions"` after collecting the reports to propagate the paired status.
 
 ### Download and score the independent datasets
 
@@ -240,18 +263,21 @@ Compare the input hashes in your output with the linked JSON before interpreting
 
 ## Rebuild the model
 
-The opt-in `keyleak-gbt-v3` uses two gradient-boosted classifiers. The original 96 depth-four trees are identical to v2. A second set of 200 depth-four trees judges eligible candidates declined by the first stage. It uses 65 features, including the nearest credential cue, field syntax and character runs. Rules retain precedence.
+The opt-in `keyleak-gbt-v4` retains the 96 base trees and 200 context trees from v3. Its 260 additional trees learn the relationship between a value and the text on either side. The model considers whole quoted literals and individual tokens. A high score can add a lead. A strongly negative score can dismiss an existing model lead only when the surrounding text suggests metadata, a reference, an example or a field name. Provider-rule findings remain authoritative.
 
-The weights grew from 26,562 to 77,790 bytes. The wheel stores 30,538 compressed bytes for the weights. On Python 3.12.9, loading the JSON from bytes allocated approximately 442 kB for the decoded object, compared with 150 kB for v2. This measures the change in live Python allocations from `json.loads` using `tracemalloc`. It excludes the input buffer and other scanner memory.
+The role model uses histogram gradient boosting with depth five, 16 samples per leaf minimum, learning rate 0.11, L2 regularization of 1 and seed 37. At decision margins of +4 and −4 it beat the larger alternatives on development control alerts while retaining all previously exact targets. At those margins the 300-tree and 350-tree variants recovered seven and thirteen more targets respectively, but raised three and five more control alerts. The two new blind tests and previous public suites played no part in selection.
 
-Training uses the CC0 eGemma inputs above and the Apache-2.0 [Tamarillo Qwen3 training split](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/tree/6aff3d2484475f14b6cbb633308b083153d1a5e4). The Phi-4 split was used for evaluation and development. The trainer checks four file digests and uses the eGemma context test labels to exclude 43 overlapping training records. A hash of each remaining document reserves about one fifth for export checks. Additional synthetic contrasts put the same value under credential and benign labels.
+The weights grew from 77,790 to 192,086 bytes. The v4 wheel stores 72,441 compressed bytes for the weights. On Python 3.12.9 the decoded object used approximately 1.12 MB compared with 442 kB in v3, measured by the change in live allocations from `json.loads` with `tracemalloc`. This excludes the input buffer and other scanner memory.
+
+Training uses the CC0 eGemma inputs above and the Apache-2.0 [Tamarillo Qwen3 training split](https://huggingface.co/datasets/Tamarillo/agent-pii-secrets-2026/tree/6aff3d2484475f14b6cbb633308b083153d1a5e4). The trainer checks four file digests and retains v3's exclusion of 43 training rows with eGemma context test values. It hashes downloaded documents to reserve about a fifth for export checks. The [role training generator](../../scripts/context_training_data.py) produces 24,000 synthetic examples, including contrast pairs with the same value under credential and benign labels, environment lookups and unrelated identifiers.
 
 | Stage | Trees | Training candidates | Positive candidates | Export check candidates |
 | --- | ---: | ---: | ---: | ---: |
 | Base | 96 | 13,721 | 1,628 | 3,396 |
 | Context | 200 | 34,302 | 4,517 | 7,268 |
+| Role | 260 | 118,948 | 13,027 | 8,113 |
 
-The base stage uses its original overlap labels. The second requires an exact target and discards partial overlaps. Both members of each generated contrast pair are for training only. Candidate counts exclude strings that failed the candidate or placeholder checks. The trainer compares each exported model's scores to scikit-learn within 0.000001. Its printed per-stage counts omit runtime filters and cannot substitute for the end-to-end benchmarks.
+The base stage uses its original overlap labels. The other stages require an exact target and discard partial overlaps. All generated contrasts are for training only. The role export stores its intercept separately as a constant before the 260 trees. The trainer checks the exported scores against scikit-learn within 0.000001. Printed candidate counts omit runtime filters, so they cannot substitute for end-to-end results.
 
 Use a disposable checkout because training overwrites the bundled weights. In a Python 3.12.9 environment with KeyLeak's dependencies and scikit-learn 1.10.0, keep the `data` and `base` variables from above and run
 
@@ -265,4 +291,4 @@ python scripts/train_context_model.py "$data"
 shasum -a 256 keyleak/context_model.json
 ```
 
-Two runs on this host produced identical bytes. The reference SHA-256 is `116c47063a3eda47e327c5b80dfc29268dd59aa7954bc375e2f5dec3eb6356b7`.
+Independent training runs on this host produced identical bytes. The reference SHA-256 is `7231c41855aaebc6a1c69b4f8eaac33030276aa5faa26b702e10723896deb69e`.

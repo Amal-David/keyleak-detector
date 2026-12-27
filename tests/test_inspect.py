@@ -84,7 +84,7 @@ class InspectTests(unittest.TestCase):
                 self.assertNotIn(candidate, out + err)
                 report = json.loads(out)
                 self.assertIn("--context-model", report["retest_command"])
-                self.assertEqual(report["scan_manifest"]["options"]["context_model"], "keyleak-gbt-v3")
+                self.assertEqual(report["scan_manifest"]["options"]["context_model"], "keyleak-gbt-v4")
                 known, extra = report["findings"]
                 self.assertEqual((known["detector_id"], known["severity"]),
                                  ("leak.github_pat", before[0]["severity"]))
@@ -108,10 +108,12 @@ class InspectTests(unittest.TestCase):
 
         value = "".join(random.Random(3).choices(string.ascii_letters + string.digits, k=18))
         text = "temporary access token => " + value
-        first, _ = weights()
-        with patch("keyleak.context_model.weights", return_value=(first, [])):
+        first, context, _ = weights()
+        with patch("keyleak.context_model.weights", return_value=(first, [], [])):
             self.assertFalse(list(model_matches(text, None, [])))
         start = text.index(value)
+        with patch("keyleak.context_model.weights", return_value=(first, context, [])):
+            self.assertEqual([m.span() for m in model_matches(text, None, [])], [(start, len(text))])
         self.assertEqual([m.span() for m in model_matches(text, None, [])], [(start, len(text))])
         self.assertFalse(list(model_matches(text, None, [(start, len(text))])))
         for label in ("build revision", "request_id", "public key", "access token ID",
@@ -125,6 +127,23 @@ class InspectTests(unittest.TestCase):
         identifier = parts[0] + "_" + parts[1] + "-" + parts[2]
         unrelated = f"const options = new Map([['{identifier}', 'password_required']]);"
         self.assertFalse(list(model_matches(unrelated, None, [])))
+
+    def test_role_scores_require_strong_evidence_and_cannot_override_rule_matches(self):
+        from keyleak.context_model import model_matches
+
+        value = "J9f!" + "R3c9Wk2BhTxq"
+        text = "token: " + value
+        target = (text.index(value), len(text))
+        for score, expected in [(3.99, []), (4, [target])]:
+            with patch("keyleak.context_model.weights", return_value=([], [], [score])):
+                self.assertEqual([m.span() for m in model_matches(text, None, [])], expected)
+                self.assertFalse(list(model_matches(text, None, [target])))
+                self.assertFalse(list(model_matches(text, None, [], provider_formats=True)))
+        for score, retained in [(-4, True), (-4.01, False)]:
+            with patch("keyleak.context_model.weights", return_value=([10], [], [score])):
+                self.assertEqual([m.span() for m in model_matches(text, None, [])], [target])
+                ambiguous = "file " + text
+                self.assertEqual(bool(list(model_matches(ambiguous, None, []))), retained)
 
     def test_model_reports_one_complete_literal_including_punctuation_and_padding(self):
         for field, literal in [("password", "Xt9kiHs" + ":^,;" + "bKchm2D"),

@@ -16,7 +16,7 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The optional `keyleak-gbt-v3` classifier adds a second pass over uncertain literals near credential labels. The model grew from 26,562 to 77,790 bytes. The CLI severity threshold is unchanged. The model skips more schema IDs, localization keys and metadata references.
+- The optional `keyleak-gbt-v4` adds a classifier that evaluates the relationship between a value and nearby field names, references and metadata. It can add or dismiss model leads. Native findings take precedence. The weights grew from 77,790 to 192,086 bytes. The default severity threshold is unchanged.
 - Paired benchmarks reject mismatched scorers, inconsistent totals and new unrelated findings on positive records.
 - `guard` checks terminal-colored lines with and without style codes. It applies the same limit of 100 findings to the combined results.
 - `inspect` checks supported configuration files in bundled dependencies, nested builds and metadata shipped inside archives. Local scans reconstruct embedded originals from standalone source maps and report incomplete maps.

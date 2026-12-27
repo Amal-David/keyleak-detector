@@ -37,15 +37,15 @@
       "skipped": 0,
       "status": "complete"
     },
-    "tp": 134,
+    "tp": 136,
     "fp": 5,
-    "fn": 32,
+    "fn": 30,
     "tn": 132,
     "unlabelled": 0,
-    "precision": 0.9640287769784173,
-    "recall": 0.8072289156626506,
-    "f1": 0.8786885245901639,
-    "model": "keyleak-gbt-v3"
+    "precision": 0.9645390070921985,
+    "recall": 0.8192771084337349,
+    "f1": 0.8859934853420195,
+    "model": "keyleak-gbt-v4"
   },
   "keyleak_formats": {
     "version": "0.9.1",
@@ -91,7 +91,7 @@
     "precision": 0.9855072463768116,
     "recall": 0.8192771084337349,
     "f1": 0.8947368421052632,
-    "model": "keyleak-gbt-v3",
+    "model": "keyleak-gbt-v4",
     "formats": "redact-secret==0.1.0b15"
   },
   "gitleaks": {

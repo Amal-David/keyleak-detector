@@ -25,7 +25,8 @@ from keyleak.detectors import CONTEXT_CREDENTIAL, PROVIDER_FORMAT, detectors_for
 from keyleak.models import SEVERITY_ORDER
 from keyleak.redaction import new_run_salt
 from scripts.benchmark_cases import (
-    assignments, exam, fresh, generalization, holdout, noise, panel, public, reserve, transfer, validation,
+    applications, assignments, communications, development, exam, fresh, generalization,
+    holdout, noise, panel, public, reserve, transfer, validation,
 )
 
 if Path(local_scanner.__file__).resolve() != ROOT / 'keyleak/local_scanner.py':
@@ -43,6 +44,9 @@ FROZEN_SHA256 = {
     'panel': '710b102318bd1fa6a19a4e41108566844480e28bd7653667ac1516b638524596',
     'exam': '15f9395d4be9db3b580f7dd9ff9bc7c624ae962c5ab1214bdc304f04fa135a31',
     'fresh': '7b00ec35f509c034d46f0495f627482ada0af814d4a5e70b0ec8d6481b8e63c4',
+    'applications': 'a4f2a647b4bd48d80871b35feee0ecff9b86d02bf2f425a5b8794c3641e2a26c',
+    'communications': '7cfcfb7146431fb87ba6f88e007e319a71d2ef81c6e1a72d2215422c7bb2903b',
+    'development': 'e1792b5657eeb26a9e70ca6ab1338c0b9aa018a48db06eb6106f351f1d25840c',
 }
 SEED = 9307157
 REPEATS = 10
@@ -271,7 +275,9 @@ def main():
         generators = {'holdout': holdout.generate, 'validation': validation.generate,
                       'reserve': reserve.generate, 'assignments': assignments.assignment_cases,
                       'generalization': generalization.generate, 'noise': noise.generate,
-                      'panel': panel.generate, 'exam': exam.generate, 'fresh': fresh.generate}
+                      'panel': panel.generate, 'exam': exam.generate, 'fresh': fresh.generate,
+                      'applications': applications.generate, 'communications': communications.generate,
+                      'development': development.generate}
         items = list(challenge() if args.suite == 'context' else generators[args.suite](Record))
         digest = fingerprint(items)
     freeze = dict(suite=args.suite, records=len(items), sha256=digest)
