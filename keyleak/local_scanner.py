@@ -256,7 +256,7 @@ def scan_path(
     options = {"include": list(active_includes), "launch_profile": profile, "packs": list(active_packs),
                "scan_node_modules": scan_node_modules, "scan_dist": scan_dist, "scan_binaries": scan_binaries}
     if context_model:
-        options["context_model"] = "egemma-gbt-v2"
+        options["context_model"] = "keyleak-gbt-v3"
     if provider_formats:
         options["provider_formats"] = "redact-secret==0.1.0b15"
         if context_model:

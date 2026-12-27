@@ -84,7 +84,7 @@ class InspectTests(unittest.TestCase):
                 self.assertNotIn(candidate, out + err)
                 report = json.loads(out)
                 self.assertIn("--context-model", report["retest_command"])
-                self.assertEqual(report["scan_manifest"]["options"]["context_model"], "egemma-gbt-v2")
+                self.assertEqual(report["scan_manifest"]["options"]["context_model"], "keyleak-gbt-v3")
                 known, extra = report["findings"]
                 self.assertEqual((known["detector_id"], known["severity"]),
                                  ("leak.github_pat", before[0]["severity"]))
@@ -100,6 +100,31 @@ class InspectTests(unittest.TestCase):
                         'postalCode = 94043\npin = "0000"\n')
         self.assertEqual(self.cli("local", str(path), "--context-model", "--fail-on", "medium")[0], 0)
         self.assertEqual(self.cli("local", str(path), "--context-model", "--packs", "appsec")[0], 1)
+
+    def test_context_stage_recovers_a_declined_literal_but_respects_its_role(self):
+        import random
+        import string
+        from keyleak.context_model import model_matches, weights
+
+        value = "".join(random.Random(3).choices(string.ascii_letters + string.digits, k=18))
+        text = "temporary access token => " + value
+        first, _ = weights()
+        with patch("keyleak.context_model.weights", return_value=(first, [])):
+            self.assertFalse(list(model_matches(text, None, [])))
+        start = text.index(value)
+        self.assertEqual([m.span() for m in model_matches(text, None, [])], [(start, len(text))])
+        self.assertFalse(list(model_matches(text, None, [(start, len(text))])))
+        for label in ("build revision", "request_id", "public key", "access token ID",
+                      "password reset for unrelated record", "token\nreference",
+                      "# Example only for integration and deployment documentation\naccess token"):
+            self.assertFalse(list(model_matches(f"{label} => {value}", None, [])))
+        for suffix in ("/segment", ".segment", "@host.invalid", "=="):
+            self.assertNotIn((start, len(text)), [m.span() for m in model_matches(text + suffix, None, [])])
+        rng = random.Random(2)
+        parts = ["".join(rng.choices(string.ascii_letters + string.digits, k=n)) for n in (9, 14, 16)]
+        identifier = parts[0] + "_" + parts[1] + "-" + parts[2]
+        unrelated = f"const options = new Map([['{identifier}', 'password_required']]);"
+        self.assertFalse(list(model_matches(unrelated, None, [])))
 
     def test_model_reports_one_complete_literal_including_punctuation_and_padding(self):
         for field, literal in [("password", "Xt9kiHs" + ":^,;" + "bKchm2D"),
@@ -150,6 +175,8 @@ class InspectTests(unittest.TestCase):
     def test_metadata_filter_only_suppresses_model_leads_on_the_bound_value(self):
         marker = 'Jh3Qg7' + 'Pz2WTKxd54Qu8'
         for text in (f'token job id {marker}', f'const cssToken: string = "{marker}"',
+                     '<Translate i18nKey="panel.nav.auth.resetPassword" />',
+                     f'credentials: {{schemaId: "{marker}"}}',
                      'db_password = %(WORKER_98DSJS_KEY)s'):
             self.assertFalse(scan_text(text, "stdin", [CONTEXT_CREDENTIAL]))
         text = f'credentialId = "{SECOND_CANARY.decode()}"\npassword = "{marker}"'

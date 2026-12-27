@@ -45,7 +45,7 @@
     "precision": 0.9640287769784173,
     "recall": 0.8072289156626506,
     "f1": 0.8786885245901639,
-    "model": "egemma-gbt-v2"
+    "model": "keyleak-gbt-v3"
   },
   "keyleak_formats": {
     "version": "0.9.1",
@@ -91,7 +91,7 @@
     "precision": 0.9855072463768116,
     "recall": 0.8192771084337349,
     "f1": 0.8947368421052632,
-    "model": "egemma-gbt-v2",
+    "model": "keyleak-gbt-v3",
     "formats": "redact-secret==0.1.0b15"
   },
   "gitleaks": {

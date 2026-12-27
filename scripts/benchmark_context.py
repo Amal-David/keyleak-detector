@@ -24,7 +24,9 @@ from keyleak import local_scanner
 from keyleak.detectors import CONTEXT_CREDENTIAL, PROVIDER_FORMAT, detectors_for_categories, require_provider_formats
 from keyleak.models import SEVERITY_ORDER
 from keyleak.redaction import new_run_salt
-from scripts.benchmark_cases import assignments, holdout, public, reserve, transfer, validation
+from scripts.benchmark_cases import (
+    assignments, exam, fresh, generalization, holdout, noise, panel, public, reserve, transfer, validation,
+)
 
 if Path(local_scanner.__file__).resolve() != ROOT / 'keyleak/local_scanner.py':
     raise RuntimeError('Use the local KeyLeak source checkout')
@@ -36,6 +38,11 @@ FROZEN_SHA256 = {
     'holdout': '9b5506d9ee5b0ac368f8276a7f7abfe66b46ecfe1e0d58a442c26431b118325a',
     'validation': '7b795410a00dc7cc58b06dc7614ad9dfdd507f84c07db6a48a4cab6425e1c956',
     'reserve': '142fca3b691d5266bb5836a8472ff13826f9b73014c713bc0dd2b9a4ce1f41fb',
+    'generalization': '9859303a33b63c32b754e292f3561ea1f89926de7fb0652931a330b41004c311',
+    'noise': 'c60fc0067057d2f4b211b7f8378e034a75b4590442023710e122ba92cda1718a',
+    'panel': '710b102318bd1fa6a19a4e41108566844480e28bd7653667ac1516b638524596',
+    'exam': '15f9395d4be9db3b580f7dd9ff9bc7c624ae962c5ab1214bdc304f04fa135a31',
+    'fresh': '7b00ec35f509c034d46f0495f627482ada0af814d4a5e70b0ec8d6481b8e63c4',
 }
 SEED = 9307157
 REPEATS = 10
@@ -262,7 +269,9 @@ def main():
                         c.document, (c.span,) if c.span else ()) for c in cases]
     else:
         generators = {'holdout': holdout.generate, 'validation': validation.generate,
-                      'reserve': reserve.generate, 'assignments': assignments.assignment_cases}
+                      'reserve': reserve.generate, 'assignments': assignments.assignment_cases,
+                      'generalization': generalization.generate, 'noise': noise.generate,
+                      'panel': panel.generate, 'exam': exam.generate, 'fresh': fresh.generate}
         items = list(challenge() if args.suite == 'context' else generators[args.suite](Record))
         digest = fingerprint(items)
     freeze = dict(suite=args.suite, records=len(items), sha256=digest)

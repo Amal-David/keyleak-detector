@@ -11,7 +11,9 @@ import unittest
 from unittest.mock import patch
 
 from scripts import benchmark_context
-from scripts.benchmark_cases import assignments, holdout, public, reserve, transfer, validation
+from scripts.benchmark_cases import (
+    assignments, exam, fresh, generalization, holdout, noise, panel, public, reserve, transfer, validation,
+)
 from scripts.benchmark_context import (
     FROZEN_SHA256, SEED, Record, byte_span, challenge, fingerprint, measure, transitions,
 )
@@ -23,9 +25,10 @@ class ChallengeTest(unittest.TestCase):
         self.assertEqual(fingerprint(rows), FROZEN_SHA256['context'])
         self.assertEqual(fingerprint(assignments.assignment_cases(Record)), FROZEN_SHA256['assignments'])
         self.assertEqual(fingerprint(transfer.generate()), FROZEN_SHA256['transfer'])
-        self.assertEqual(fingerprint(holdout.generate(Record)), FROZEN_SHA256['holdout'])
-        self.assertEqual(fingerprint(validation.generate(Record)), FROZEN_SHA256['validation'])
-        self.assertEqual(fingerprint(reserve.generate(Record)), FROZEN_SHA256['reserve'])
+        for module in (holdout, validation, reserve, generalization, noise, panel, exam, fresh):
+            name = module.__name__.split('.')[-1]
+            with self.subTest(suite=name):
+                self.assertEqual(fingerprint(module.generate(Record)), FROZEN_SHA256[name])
         self.assertNotEqual(fingerprint(rows), fingerprint(list(challenge(SEED + 1))))
         self.assertEqual(Counter(r.kind for r in rows), dict(positive=320, control=320, ambiguous=30))
         self.assertEqual(len({r.text for r in rows}), len(rows))

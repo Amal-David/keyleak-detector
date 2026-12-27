@@ -25,7 +25,9 @@ _METADATA = re.compile(
     r"""(?:(?<![a-zA-Z0-9])(?i:name|label|alias|serial|revision|identifier|index)"""
     r"""|(?<=[a-z0-9])(?:Name|Label|Alias|Serial|Revision|Identifier|Index)"""
     r"""|(?i:(?:job|request|client|trace|build|release|account|user|operation|artifact|credential|policy|change)[_ -]?id)"""
-    r"""|(?i:(?:cache|sort|partition|primary|foreign)[_-]?key|(?:css|design)[_-]?token))"""
+    r"""|(?i:(?:schema|issuer|project|tenant|workspace|resource|deployment|theme)[_-]?id)"""
+    r"""|(?i:(?:status|error|project|currency|country)[_-]?code)"""
+    r"""|(?i:(?:cache|sort|partition|primary|foreign|i18n|l10n|translation)[_-]?key|(?:css|design)[_-]?token))"""
     r"""["'\x60]?(?:[ \t]*:[ \t]*(?i:string|str))?(?:[ \t]*[:=][ \t]*["'\x60]?|[ \t]+)$"""
 )
 _QUOTED_START = re.compile(r"""(:=|=>|\|\|=|\?\?=|[:=(,])[ \t]{0,8}(?:@|[rb])?("{3}|'{3}|["'\x60])""")
@@ -72,6 +74,27 @@ _ASCII_CODE = re.compile(_CODE.pattern, re.ASCII)
 _ASCII_IMMEDIATE = re.compile(_IMMEDIATE.pattern, re.ASCII)
 _SYMBOL = re.compile(r"[^A-Za-z0-9]")
 _TRANSITION = re.compile(r"[a-z][A-Z]|[a-zA-Z]\d|\d[a-zA-Z]")
+_SIGNAL = re.compile(
+    _PASSWORD_LABELS + r"|pass(?:word|phrase|wd|code)|pwd|secret|credential|token|psk|"
+    r"bearer|session|(?:private|secret|api|access|signing|recovery|master)[ _-]?key", re.I,
+)
+_ADJACENT_ROLE = re.compile("(?:" + _SIGNAL.pattern + r")(?=[^\r\n]{0,8}\Z)", re.I)
+_REFERENCE = re.compile(
+    r"\benv\b|getenv|environ|\$\{|\$\(|\{\{|secrets?\.|vault[:.]|"
+    r"\b(?:demo|dummy|fake|example|placeholder|redacted|sample)\b", re.I,
+)
+_ROLE = re.compile(
+    r"pass(?:word|wd|phrase|code)|pwd|(?:api|access|private|signing|encryption|secret|auth)[ _-]?key|"
+    r"secret|token|psk|credential|bearer|authorization|session|cookie|login|verification|recovery|"
+    r"şifre|parola|\botp\b|\bpin\b", re.I,
+)
+_DESCRIPTOR = re.compile(
+    r"version|digest|sha\d*|hash|nonce|trace|job|artifact|transaction|identifier|alias|label|request|file|url|"
+    r"path|example|placeholder|public|sample|demo|revision|checksum|timestamp|build|image|reference|unrelated|"
+    r"serial|customer|data-[a-z]|cache|display|ticket|invoice|handle|_id\b", re.I,
+)
+_BINDING = re.compile(r"""([\w.-]{1,48})["'\x60\]\}]{0,2}[ \t]*(?:[:=]|=>|:=|is\b|,|\()[ \t]*["'\x60]?$""", re.I)
+_RUN = re.compile(r"[^A-Za-z0-9]+|[a-z]+|[A-Z]+|[0-9]+")
 
 
 def candidates(text, folded=None):
@@ -137,9 +160,39 @@ def features(text, start, end):
     ]
 
 
+def extended_features(text, start, end, vector):
+    """Extend the base vector with binding, cue distance and character-run features."""
+    value = text[start:end]
+    left = text[max(0, start - 96):start]
+    right = text[end:end + 48]
+    field = _BINDING.search(left)
+    name = field[1] if field else ""
+    distance = 100
+    for cue in _ROLE.finditer(left):
+        distance = len(left) - cue.end()
+    runs = _RUN.findall(value)
+    return [
+        *vector, int(bool(field)), int(bool(_ROLE.search(name))), int(bool(_DESCRIPTOR.search(name))),
+        distance, int(bool(_DESCRIPTOR.search(left[-28:]))),
+        int(bool(_ROLE.search(right))), int(bool(_DESCRIPTOR.search(right))),
+        int(bool(re.match(r"""["']?\s*[\]\},;]""", right))),
+        int(bool(re.match(r"""["']?\s*[\r\n]""", right))), int(bool(re.search(r"/|\$|\\|\{\{", left[-12:]))),
+        int(bool(re.search(r"\b(?:env|environ|getenv|secrets|config)\b", left[-24:], re.I))),
+        len(runs), max(map(len, runs)), len(runs[0]), len(runs[-1]),
+        int(value[0].isalpha()), int(value[-1].isdigit()), int(value[0] in "$@"), int(value[-1] in "!@#$%"),
+        sum(c.isdecimal() for c in value[:4]), sum(c.isdecimal() for c in value[-4:]),
+        len(set(value.lower())), int(bool(re.search("[A-Z][a-z]", value))),
+        int(bool(re.search(r"[\d#]+[!@#$%]|[!@#$%]\d", value))), int(bool(re.search(r"[!@#$%]", value))),
+        int(bool(re.fullmatch(r"[a-fA-F\d]+", value))), int(value.isascii() and value.isidentifier()),
+    ]
+
+
 @cache
 def weights():
-    return json.loads(files("keyleak").joinpath("context_model.json").read_text(encoding="utf-8"))
+    data = json.loads(files("keyleak").joinpath("context_model.json").read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or not all(isinstance(data.get(k), list) and data[k] for k in ("base", "context")):
+        raise ValueError("Incomplete context model")
+    return data["base"], data["context"]
 
 
 def margin(vector, trees):
@@ -251,9 +304,38 @@ def _nearby_passwords(text):
             yield value, "password"
 
 
+def _reconsider(text, start, end, vector, trees):
+    # Only spend the second pass on a plausible literal with a credential
+    # cue on the same line. Do not share decisions across different contexts.
+    length, _, entropy, upper, _, digits = vector[:6]
+    if not (upper or digits) or not 8 <= length <= 96 or entropy < 280 or vector[17]:
+        return False
+    left = text[max(0, start - 96):start]
+    right = text[end:end + 40]
+    # A token fragment is not evidence for a complete credential. Keep the
+    # original model's decisions for paths, email and dotted or padded values.
+    if left.endswith(("/", ".", "@")) or right.startswith(("/", "@", "=")) or re.match(r"\.[\w.]", right):
+        return False
+    if _METADATA.search(left[-48:]):
+        return False
+    # An ID or reset link near a password prompt is usually metadata.
+    cue = _ADJACENT_ROLE.search(left)
+    if cue and re.search(r"(?i)\bid\b|_id\b|reset|link|file|path", left[cue.end():]):
+        return False
+    if not cue:
+        following = _SIGNAL.search(right.split("\n", 1)[0])
+        # A field name in the next argument is not a label for this one.
+        if not following or following.start() > 8 or re.search(r"[,;|}\]]", right[:following.start()]):
+            return False
+    if _REFERENCE.search(left) or _SIGNAL.search(text, start, end):
+        return False
+    mixed = all(vector[3:6]) and not _DESCRIPTOR.search(left[-32:])
+    return margin(extended_features(text, start, end, vector), trees) >= (MIN_MARGIN if mixed else 3.5)
+
+
 def model_matches(text, folded, rule_spans, *, provider_formats=False):
     """Score after rules so even public-by-design provider hits take precedence."""
-    trees = weights()
+    trees, context = weights()
     rule_spans.sort(reverse=True)
     decisions = {}
     emitted_end = 0
@@ -294,9 +376,9 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
             direct = vector[25] and not vector[17]  # _IMMEDIATE without a nearby _PUBLIC marker
             strong = direct and length >= 16 and upper and lower and digits and entropy >= 300
             decisions[vector] = margin(vector, trees) >= (0.5 if provider_formats or strong else MIN_MARGIN)
-        if decisions[vector]:
+        if decisions[vector] or (not field and _reconsider(text, start, end, vector, context)):
             left = text[max(0, start - 48):start]
-            if _ENV_VARIABLE.fullmatch(text, start, end) or _METADATA.search(left):
+            if _ENV_VARIABLE.fullmatch(text, start, end) or (decisions[vector] and _METADATA.search(left)):
                 continue
             if match[0].isidentifier():
                 if _ENV_LOOKUP.search(left) and text[end:end + 1] == left[-1]:

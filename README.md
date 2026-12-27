@@ -66,13 +66,15 @@ The model runs on text, including reconstructed source maps. The browser app, Ch
 
 ## Measured results
 
-On a [fresh synthetic test](docs/benchmarks/README.md#complete-credential-matches), the context model found **410 of 480 credentials with exact boundaries**, up from 382. Both versions flagged 32 of 720 controls. The scanner now handles more setter calls, configuration attributes and multilingual password labels. It uses the same 26,562 bytes of model weights.
+The optional **KeyLeak GBT v3** model keeps the original 96 trees and adds a second classifier with 200 trees for uncertain matches. Its weights occupy 77,790 bytes, up from 26,562. It runs locally on CPU with no extra inference dependencies.
 
-On [Tamarillo](docs/benchmarks/README.md#independent-document-tests), using both optional checks found 348 of 497 exact spans and flagged 136 of 166 positive documents, with two false alarms on 137 controls. Gitleaks flagged 110 positive documents and CredSweeper 112, both with zero false alarms. This set informed development.
+On the [last blind synthetic test](docs/benchmarks/README.md#complete-credential-matches), v3 matched **416 of 672 credentials exactly**, up from 374. Both versions flagged 23 of 840 controls. The test is now public regression data.
+
+On [Tamarillo](docs/benchmarks/README.md#independent-document-tests), v3 with the built-in rules matched 343 of 497 exact spans, up from 336. Enabling both optional checks matched 348 and flagged 136 of 166 positive documents, with two false alarms on 137 controls. Gitleaks flagged 110 positive documents and CredSweeper 112, both with zero false alarms. Tamarillo's separate training split contributed to v3.
 
 The shared bearer-token rule now captures punctuation and padding. In [720 synthetic header cases](docs/benchmarks/README.md#release-and-log-coverage), complete masking rose from 96 to 720. The CLI, web app and extension use the updated rule.
 
-On [3,851 generated snippets](docs/benchmarks/README.md#generated-text-and-lookalikes), the rules found 276 of 2,144 positive lines. Adding the model found 1,231, with 13 alerts on 6,146 negative lines. **913 positive lines were still missed.** These results measure synthetic examples and include no live credential verification.
+On [3,851 generated snippets](docs/benchmarks/README.md#generated-text-and-lookalikes), the rules found 276 of 2,144 positive lines. The previous model found 1,231. With v3, KeyLeak found **1,380**, with the same 13 alerts on 6,146 negative lines. It still missed 764 positive lines. These synthetic results include no live credential verification.
 
 ## Pick a way to run it
 

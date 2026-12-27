@@ -1,5 +1,9 @@
 # Lessons
 
+- When the model size budget is flexible, compare larger trained candidates on
+  the same inputs. Report exact gains, new false alarms, packaged size and CPU
+  cost. Keep a fresh evaluation set outside model selection.
+
 - For browser redirect changes, verify the final page URL and origin, relative
   asset paths, storage isolation, and interception of every redirect hop in a
   real browser. Cookie and header assertions alone do not prove redirect safety.
