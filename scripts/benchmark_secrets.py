@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from keyleak.models import ContextModel
 from scripts.benchmark_cases import public
 
 
@@ -79,7 +80,7 @@ def run(command, *, statuses=(0,)):
     return result.stdout.decode("utf-8").strip()
 
 
-def compare(root, labels, *, context_model=False, provider_formats=False, file_level=False):
+def compare(root, labels, *, context_model=False, hybrid_model=False, provider_formats=False, file_level=False):
     if not labels:
         raise ValueError("Empty benchmark")
     result = {"files": len({path for path, _ in labels})}
@@ -88,25 +89,36 @@ def compare(root, labels, *, context_model=False, provider_formats=False, file_l
     else:
         result["labelled_lines"] = len(labels)
     failures = (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError)
-    modes = {"keyleak": []}
+    modes = {"keyleak": (None, False)}
     if context_model:
-        modes["keyleak_model"] = ["--context-model"]
+        modes["keyleak_model"] = (ContextModel.V4, False)
+    if hybrid_model:
+        modes["keyleak_hybrid"] = (ContextModel.HYBRID, False)
     if provider_formats:
-        modes["keyleak_formats"] = ["--provider-formats"]
+        modes["keyleak_formats"] = (None, True)
         if context_model:
-            modes["keyleak_combined"] = ["--provider-formats", "--context-model"]
-    for name, flags in modes.items():
+            modes["keyleak_combined"] = (ContextModel.V4, True)
+        if hybrid_model:
+            modes["keyleak_hybrid_combined"] = (ContextModel.HYBRID, True)
+    for name, (model, formats) in modes.items():
         try:
             command = [sys.executable, "-m", "keyleak.cli", "--offline", "local", str(root),
-                       "--launch-profile", "launch-gate", "--json", *flags]
+                       "--launch-profile", "launch-gate", "--json"]
+            if formats:
+                command.append("--provider-formats")
+            if model:
+                command.append(model.flag)
             report = json.loads(run(command, statuses=(0, 2)))
+            options = report.get("scan_manifest", {}).get("options", {})
+            if options.get("context_model") != model or bool(options.get("provider_formats")) != formats:
+                raise ValueError("Unexpected scanner configuration")
             predictions = [(Path(f["source"]), f["evidence"]["line"]) for f in report["findings"]]
             result[name] = dict(version=report["scanner_version"], coverage=report["coverage"],
                                 **score(labels, predictions, file_level=file_level))
-            if "--context-model" in flags:
-                result[name]["model"] = report["scan_manifest"]["options"]["context_model"]
-            if "--provider-formats" in flags:
-                result[name]["formats"] = report["scan_manifest"]["options"]["provider_formats"]
+            if model:
+                result[name]["model"] = model
+            if formats:
+                result[name]["formats"] = options["provider_formats"]
         except failures as exc:
             result[name] = {"error": type(exc).__name__}
 
@@ -136,7 +148,8 @@ def compare(root, labels, *, context_model=False, provider_formats=False, file_l
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--context-model", action="store_true", help="Also score KeyLeak with local inference")
+    parser.add_argument(ContextModel.V4.flag, action="store_true", help="Also score KeyLeak with local inference")
+    parser.add_argument(ContextModel.HYBRID.flag, action="store_true", help="Also score KeyLeak with the hybrid classifier")
     parser.add_argument("--provider-formats", action="store_true", help="Also score the formats extra separately")
     corpus = parser.add_mutually_exclusive_group(required=True)
     corpus.add_argument("--egemma", type=Path, help="Synthetic eGemma JSONL with labelled spans")
@@ -162,8 +175,8 @@ def main():
         else:
             root = args.creddata.resolve() / "data"
             labels = creddata_labels(root.parent)
-        result = compare(root, labels, context_model=args.context_model, provider_formats=args.provider_formats,
-                         file_level=bool(external))
+        result = compare(root, labels, context_model=args.context_model, hybrid_model=args.hybrid_model,
+                         provider_formats=args.provider_formats, file_level=bool(external))
         if external:
             result.update(corpus=external, input_sha256=public.DIGESTS[external])
             if external == "javad":

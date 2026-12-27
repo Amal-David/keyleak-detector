@@ -13,7 +13,7 @@ import requests
 
 from .archive_scanner import BINARY_ARCHIVE_SUFFIXES, scan_archive_report
 from .local_scanner import scan_path
-from .models import ScanReport
+from .models import ContextModel, ScanReport
 from .net_guard import SSRFBlocked, guarded_request
 from .proxy import requests_proxies
 
@@ -78,7 +78,7 @@ def _download_npm(target: str, archive: Path, proxy: str | None) -> str:
 
 
 def inspect_artifact(target: str, *, authorized: bool, offline: bool, proxy: str | None,
-                     context_model: bool = False, provider_formats: bool = False,
+                     context_model: bool | ContextModel = False, provider_formats: bool = False,
                      fail_on: str = "high") -> ScanReport:
     options = dict(profile="launch-gate", scan_binaries=True, context_model=context_model,
                    provider_formats=provider_formats)
@@ -109,7 +109,7 @@ def inspect_artifact(target: str, *, authorized: bool, offline: bool, proxy: str
         command.append("--offline")
     command.extend(["inspect", report.target, "--fail-on", fail_on])
     if context_model:
-        command.append("--context-model")
+        command.append(ContextModel(report.extra["scan_manifest"]["options"]["context_model"]).flag)
     if provider_formats:
         command.append("--provider-formats")
     if target.startswith("npm:"):

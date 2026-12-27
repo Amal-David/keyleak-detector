@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](https://github.com/Amal-David/keyleak-detector/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Amal-David/keyleak-detector?style=flat&logo=github)](https://github.com/Amal-David/keyleak-detector)
 
-A build step can put a secret into a package or a log even when the repository is clean. KeyLeak checks each of those places locally. Rules recognize provider formats. An optional **25.9 KiB CPU model** uses nearby text to flag possible passwords, passphrases and application-specific credentials. It adds review leads and preserves rule findings.
+A build step can put a secret into a package or a log even when the repository is clean. KeyLeak checks each of those places locally. Rules recognize provider formats. Two optional CPU classifiers share **192,086 bytes of learned weights** and use nearby text to flag possible passwords, passphrases and application-specific credentials. Both preserve rule findings.
 
 [Live log example](#watch-a-build-without-copying-its-output) · [Use cases](#where-the-model-helps) · [Benchmark results and data](docs/benchmarks/README.md) · [Release formats](docs/BINARY_ARTIFACT_SCANNING.md#inspect-a-release)
 
@@ -60,11 +60,23 @@ The JSON Lines output omits input text, credential values and snippets. At the e
 | Internal Java service | A hardcoded database password in a nested JAR's properties file | `keyleak --offline inspect service.war --context-model` |
 | Desktop editor add-on | Keys embedded in bundled JavaScript or source maps | `keyleak --offline inspect plugin.vsix --context-model` |
 
-Use `--context-model` alone with the built-in rules for broad text review. If provider-specific formats are the priority, install `python -m pip install '.[formats]'` and add `--provider-formats`. This extra uses [Redact Secret](https://github.com/redact-secret/redact-secret) locally. When both flags are on, the model focuses on passwords, phrases and short authentication codes. That narrower mode can miss unfamiliar tokens.
+Choose one model for `local`, `guard` or `inspect`. Omit both flags for rules only.
+
+- `--context-model` runs v4. Start here for general text review.
+- `--hybrid-model` adds hand-written weights that distinguish a literal login argument from a reference such as a secret-store lookup. Try it when reviewing configuration files or build output. It can dismiss a real credential stored under a misleading field name.
+
+```bash
+keyleak --offline inspect release.zip --hybrid-model --json
+keyleak --offline guard --hybrid-model --fail-on medium < build.log
+```
+
+For provider-specific checks, install `python -m pip install '.[formats]'` and add `--provider-formats`. This extra uses [Redact Secret](https://github.com/redact-secret/redact-secret) locally. It narrows either classifier to passwords, phrases and short authentication codes. That can miss unfamiliar tokens.
 
 The model runs on text, including reconstructed source maps. The browser app, Chrome extension and binary string checks use rules. Treat any report as a review aid. It cannot certify that a file is safe to share.
 
 ## Measured results
+
+On [3,000 fresh synthetic documents](docs/benchmarks/README.md#hybrid-v1), hybrid v1 matched **1,204 of 1,570 targets exactly**, up from 1,185 with v4. It flagged 18 of 1,600 benign documents, down from 48. All 30 cleared alerts came from variations of one Go lookup. On a separate public eGemma benchmark, the hybrid found eight more positive lines and flagged five more negative lines than v4.
 
 The optional **KeyLeak GBT v4** runs locally on CPU. Its 192,086 bytes of weights include 260 new trees that judge whether a literal belongs to a credential field or refers to something nearby, such as its name or fingerprint. No extra inference dependency is required.
 
@@ -76,7 +88,7 @@ The built-in rules run first. The model can add or remove uncertain model leads.
 
 ### Experimental models
 
-The [weight-space study](scripts/weight_lab/README.md) compares v4 with a directly programmed integer network, a character CNN, a sequence tagger and two student models. The selected add-on found three more exact matches across 1,482 synthetic targets. It kept the same 43 control alerts on 1,692 benign documents. The experiments run separately from the CLI. The shipped model remains v4.
+The [earlier weight-space study](scripts/weight_lab/README.md) compares v4 with a directly programmed integer network, a character CNN, a sequence tagger and two student models. The selected add-on found three more exact matches across 1,482 synthetic targets and kept the same 43 control alerts on 1,692 benign documents. Those experiments run separately from the CLI.
 
 ## Pick a way to run it
 

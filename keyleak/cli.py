@@ -15,7 +15,7 @@ from pathlib import Path
 from . import __version__
 from .detectors import DETECTOR_PACKS, normalize_packs
 from .local_scanner import DEFAULT_INCLUDES, scan_path
-from .models import ScanReport, coverage_is_incomplete
+from .models import ContextModel, ScanReport, coverage_is_incomplete
 from .redaction import redact_url
 from .reporting import (
     build_report,
@@ -197,7 +197,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             packs = normalize_packs(_split_optional_csv(args.packs), profile=args.launch_profile)
             if args.context_model and "leak" not in packs:
-                raise ValueError("--context-model requires the leak pack")
+                raise ValueError(f"{args.context_model.flag} requires the leak pack")
             if args.provider_formats and "leak" not in packs:
                 raise ValueError("--provider-formats requires the leak pack")
         except ValueError as exc:
@@ -654,10 +654,13 @@ def build_parser() -> argparse.ArgumentParser:
     inspect.add_argument("target", help="Local file, folder, archive (including APK, wheel or JAR) or npm:[@scope/]name[@version].")
     inspect.add_argument("--authorized", action="store_true", help="Confirm permission to inspect an npm release.")
     for command in (local, inspect, guard):
-        command.add_argument("--context-model", action="store_true",
-                             help="Also flag possible credentials in text with the bundled offline classifier.")
+        models = command.add_mutually_exclusive_group()
+        models.add_argument(ContextModel.V4.flag, action="store_const", const=ContextModel.V4, default=False,
+                            help="Flag possible credentials in text with the bundled offline v4 classifier.")
+        models.add_argument(ContextModel.HYBRID.flag, dest="context_model", action="store_const", const=ContextModel.HYBRID,
+                            help="Use programmed weights for clear text bindings and v4 for uncertain cases.")
         command.add_argument("--provider-formats", action="store_true",
-                             help="Use Redact Secret's local format checks (formats extra). With --context-model, "
+                             help="Use Redact Secret's local format checks (formats extra). With either model, "
                                   "limit model leads to passwords, phrases and short authentication codes.")
     inspect.add_argument("--fail-on", default="high", choices=["low", "medium", "high", "critical"])
     _add_format_flags(inspect)

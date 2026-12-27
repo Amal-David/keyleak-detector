@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from enum import StrEnum
 from itertools import islice
 from typing import Any, Dict, Iterable, List, Optional
 
@@ -25,6 +26,15 @@ VERDICT_SAFE = "SAFE_TO_SHIP"
 VERDICT_REVIEW = "REVIEW"
 VERDICT_BLOCK = "BLOCK_SHIP"
 REPORT_SCHEMA_VERSION = 1
+
+
+class ContextModel(StrEnum):
+    V4 = "keyleak-gbt-v4"
+    HYBRID = "keyleak-hybrid-v1"
+
+    @property
+    def flag(self) -> str:
+        return "--hybrid-model" if self is ContextModel.HYBRID else "--context-model"
 
 
 def build_coverage(

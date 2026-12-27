@@ -6,7 +6,7 @@ from typing import BinaryIO, TextIO
 
 from .detectors import CONTEXT_CREDENTIAL, PROVIDER_FORMAT, detectors_for_categories
 from .local_scanner import scan_text
-from .models import SEVERITY_ORDER
+from .models import ContextModel, SEVERITY_ORDER
 from .redaction import new_run_salt
 
 
@@ -15,13 +15,14 @@ MAX_FINDINGS_PER_RECORD = 100
 _SGR = re.compile(r"(?:\x1b\[|\x9b)[0-9;:]*m")
 
 
-def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool, provider_formats: bool,
+def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool | ContextModel, provider_formats: bool,
                  fail_on: str) -> int:
     detectors = detectors_for_categories(("logs", "text"), ("leak",))
     if provider_formats:
         detectors.append(PROVIDER_FORMAT)
     if context_model:
         detectors.append(CONTEXT_CREDENTIAL)
+    hybrid = context_model == ContextModel.HYBRID
     salt = new_run_salt()
     lines = findings = gaps = 0
     blocked = False
@@ -47,7 +48,7 @@ def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool, provi
             text = raw.decode("utf-8", errors="replace")
         coverage = {"attempted": 0, "failed": 0, "reasons": []}
         matches = scan_text(text, "stdin", detectors, run_salt=salt, coverage=coverage,
-                            max_findings=MAX_FINDINGS_PER_RECORD + 1)
+                            max_findings=MAX_FINDINGS_PER_RECORD + 1, hybrid=hybrid)
         # Removing terminal styles can also erase a token boundary. Keep raw
         # alerts and deduplicate identical findings across both views.
         plain = _SGR.sub("", text) if "\x1b" in text or "\x9b" in text else text
@@ -55,7 +56,7 @@ def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool, provi
             seen = {(f.id, f.severity) for f in matches}
             matches.extend(
                 f for f in scan_text(plain, "stdin", detectors, run_salt=salt, coverage=coverage,
-                                     max_findings=MAX_FINDINGS_PER_RECORD + 1)
+                                     max_findings=MAX_FINDINGS_PER_RECORD + 1, hybrid=hybrid)
                 if (f.id, f.severity) not in seen
             )
         for finding in matches[:MAX_FINDINGS_PER_RECORD]:

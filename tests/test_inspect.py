@@ -128,6 +128,44 @@ class InspectTests(unittest.TestCase):
         unrelated = f"const options = new Map([['{identifier}', 'password_required']]);"
         self.assertFalse(list(model_matches(unrelated, None, [])))
 
+    def test_hybrid_replays_the_selected_model_and_preserves_native_findings(self):
+        value = "Z9eMi53" + "kj18nq4TRT"
+        path = self.root / "job.txt"
+        path.write_text(f'login("carl", "{value}")\nclient.password(keyring.get("{SECOND_CANARY.decode()}"))')
+        archive = self.root / "bundle.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.write(path, "assets/job.txt")
+        for command, source in (("local", path), ("inspect", archive)):
+            code, out, err = self.cli(command, str(source), "--hybrid-model", "--json")
+            self.assertEqual(code, 2)
+            self.assertNotIn(value, out + err)
+            report = json.loads(out)
+            self.assertIn("--hybrid-model", report["retest_command"])
+            self.assertNotIn("--context-model", report["retest_command"])
+            self.assertEqual(report["scan_manifest"]["options"]["context_model"], "keyleak-hybrid-v1")
+            self.assertCountEqual([(f["detector_id"], f["evidence"]["line"]) for f in report["findings"]],
+                                  [("leak.context_credential", 1), ("leak.github_pat", 2)])
+
+    def test_hybrid_defers_uncertainty_and_respects_provider_scope(self):
+        from keyleak.context_model import model_matches
+
+        value = "Z9eMi53" + "kj18nq4TRT"
+        bound = f'login("carl", "{value}")'
+        lookup = f'client.password(keyring.get("{value}"))'
+        unclear = f'token available nearby "{value}"'
+
+        def spans(text, **kwargs):
+            return [m.span() for m in model_matches(text, None, [], hybrid=True, **kwargs)]
+
+        with patch("keyleak.context_model.weights", return_value=([], [], [-10])):
+            self.assertEqual(spans(bound), [(bound.index(value), bound.index(value) + len(value))])
+            self.assertEqual(spans(bound, provider_formats=True), [])
+            self.assertEqual(spans(unclear), [])
+        with patch("keyleak.context_model.weights", return_value=([], [], [10])):
+            self.assertIn((unclear.index(value), unclear.index(value) + len(value)), spans(unclear))
+        self.assertTrue(list(model_matches(lookup, None, [])))
+        self.assertEqual(spans(lookup), [])
+
     def test_role_scores_require_strong_evidence_and_cannot_override_rule_matches(self):
         from keyleak.context_model import model_matches
 

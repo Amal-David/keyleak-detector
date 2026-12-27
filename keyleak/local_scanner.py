@@ -20,7 +20,7 @@ from .detectors_ast import detect_worm_shape, is_worm_shape_target
 from .detectors_fuzzy import FingerprintHit, load_corpus, match_fingerprints
 from .detectors_splittoken import SplitTokenMatch, collect_fragments, find_split_tokens
 from .fingerprints import finding_fingerprint
-from .models import Evidence, Finding, build_coverage, confidence_for_severity
+from .models import ContextModel, Evidence, Finding, build_coverage, confidence_for_severity
 from .redaction import new_run_salt, redact_url, redact_value
 from .reporting import build_report
 from .sourcemaps import (
@@ -93,7 +93,7 @@ def scan_path(
     scan_node_modules: bool = False,
     scan_dist: bool = False,
     scan_binaries: bool = False,
-    context_model: bool = False,
+    context_model: bool | ContextModel = False,
     provider_formats: bool = False,
     binary_source_prefix: Optional[str] = None,
     _binary_budget: Optional[dict] = None,
@@ -199,6 +199,7 @@ def scan_path(
                 run_salt=run_salt, coverage=coverage_state, scan_root=scan_root,
                 loaded_maps=loaded_maps,
                 source=source, artifact_metadata=artifact, serialization=serialization,
+                hybrid=context_model == ContextModel.HYBRID,
             )
         )
         if file_path.suffix.lower() in {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py"}:
@@ -256,7 +257,7 @@ def scan_path(
     options = {"include": list(active_includes), "launch_profile": profile, "packs": list(active_packs),
                "scan_node_modules": scan_node_modules, "scan_dist": scan_dist, "scan_binaries": scan_binaries}
     if context_model:
-        options["context_model"] = "keyleak-gbt-v4"
+        options["context_model"] = ContextModel.HYBRID if context_model == ContextModel.HYBRID else ContextModel.V4
     if provider_formats:
         options["provider_formats"] = "redact-secret==0.1.0b15"
         if context_model:
@@ -344,6 +345,7 @@ def scan_file(
     source: Optional[str] = None,
     artifact_metadata: Optional[dict] = None,
     serialization: bool = False,
+    hybrid: bool = False,
 ) -> List[Finding]:
     """Scan bounded text and local source maps using stable logical provenance."""
     try:
@@ -368,7 +370,7 @@ def scan_file(
         artifact_metadata.update(size_bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), status="scanned")
     detectors_list = list(detectors)
     failures_before = coverage["failed"] if coverage is not None else 0
-    findings = scan_text(content, source, detectors_list, run_salt=run_salt, coverage=coverage)
+    findings = scan_text(content, source, detectors_list, run_salt=run_salt, coverage=coverage, hybrid=hybrid)
     if scan_root is not None and _is_convex_source(file_path, scan_root):
         from .convex_audit import audit_convex_source
         findings.extend(audit_convex_source(content, source))
@@ -400,7 +402,8 @@ def scan_file(
         for entry in originals:
             original = redact_secrets(entry.source_path, {"leak.http_basic_auth", "leak.database_url"})
             source_id = f"{source}#{original}"
-            findings.extend(scan_text(entry.content, source_id, detectors_list, run_salt=run_salt, coverage=coverage))
+            findings.extend(scan_text(entry.content, source_id, detectors_list, run_salt=run_salt,
+                                      coverage=coverage, hybrid=hybrid))
     # Wave 2.2 — capability-triad worm-shape scan on install scripts and
     # node_modules sources. Independent of the regex pack; pure behavioral.
     if is_worm_shape_target(file_path):
@@ -496,6 +499,7 @@ def scan_text(
     max_findings: Optional[int] = None,
     extraction: Optional[dict] = None,
     coverage: Optional[dict] = None,
+    hybrid: bool = False,
 ) -> List[Finding]:
     """Apply detector gates and redact matches while mapping decoded evidence to its carrier."""
     findings: List[Finding] = []
@@ -535,7 +539,7 @@ def scan_text(
             existing = set(rule_spans)
         elif detector is CONTEXT_CREDENTIAL:
             from .context_model import model_matches
-            matches = model_matches(content, folded, rule_spans, provider_formats=provider_formats)
+            matches = model_matches(content, folded, rule_spans, provider_formats=provider_formats, hybrid=hybrid)
         else:
             matches = detector.compile().finditer(content)
         line = 1

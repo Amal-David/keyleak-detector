@@ -1,6 +1,8 @@
 # Can hand-written weights improve KeyLeak?
 
-**Keep v4 in the CLI.** The selected experiment added three exact matches on 1,482 targets without adding a control alert. A more expensive voting system added 22, but it raised two additional control alerts during selection. Choosing it after looking at the independent results would require another blind comparison.
+**The first study kept v4.** The selected experiment added three exact matches on 1,482 targets without adding a control alert. A more expensive voting system added 22, but it raised two additional control alerts during selection. Choosing it after looking at the independent results would require another blind comparison.
+
+The [follow-up study](../../docs/benchmarks/README.md#hybrid-v1) tested a different design. Hybrid v1 uses a [three-unit integer network](../../keyleak/hybrid_model.py) for explicit credential bindings, metadata and lookups. It delegates uncertain cases to v4. The new `--hybrid-model` flag runs this version. The earlier experimental weights below remain outside the scanner. Run `python -m scripts.weight_lab.hybrid` to replay the [paired comparison](../../docs/benchmarks/hybrid.json).
 
 [Aggregate results and SHA-256 digests](../../docs/benchmarks/weight-study.json) · [Built-in model](../../keyleak/context_model.py)
 

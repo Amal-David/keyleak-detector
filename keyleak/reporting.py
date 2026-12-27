@@ -9,7 +9,7 @@ import shlex
 from typing import Any, Dict, Iterable, List, Optional
 
 from .attack_chains import correlate
-from .models import Finding, ScanReport, SEVERITY_ORDER, finding_from_legacy
+from .models import ContextModel, Finding, ScanReport, SEVERITY_ORDER, finding_from_legacy
 from .privacy_filter import scrub_snippet
 from .redaction import redact_url
 from . import __version__
@@ -748,7 +748,7 @@ def _retest_command(target: str, scan_mode: str, scan_options: Optional[Dict[str
                        "--launch-profile", scan_options["launch_profile"], "--packs", ",".join(scan_options["packs"])]
             command.extend("--" + name.replace("_", "-") for name in ("scan_node_modules", "scan_dist", "scan_binaries") if scan_options[name])
             if scan_options.get("context_model"):
-                command.append("--context-model")
+                command.append(ContextModel(scan_options["context_model"]).flag)
             if scan_options.get("provider_formats"):
                 command.append("--provider-formats")
             return shlex.join(command)

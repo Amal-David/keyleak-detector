@@ -17,16 +17,23 @@ class SecretBenchmarkTests(unittest.TestCase):
     def test_comparison_cannot_silently_score_rules_twice(self):
         path = Path("/corpus/app.txt")
         report = dict(scanner_version="0.9.1", coverage={"status": "complete"}, findings=[])
+        wrong_model = dict(report, scan_manifest={"options": {"context_model": "keyleak-gbt-v4"}})
         with patch("scripts.benchmark_secrets.run", side_effect=[
-            json.dumps(report), json.dumps(report), json.dumps(report), json.dumps(report),
+            json.dumps(report), json.dumps(report), json.dumps(wrong_model),
+            json.dumps(report), json.dumps(report), json.dumps(report),
             "8.30.1", "[]", "1.5.9", "[]",
         ]) as run:
-            result = compare(path.parent, {(path, 1): True}, context_model=True, provider_formats=True)
+            result = compare(path.parent, {(path, 1): True}, context_model=True, hybrid_model=True, provider_formats=True)
         self.assertNotIn("--context-model", run.call_args_list[0].args[0])
         self.assertIn("--context-model", run.call_args_list[1].args[0])
         self.assertIn("error", result["keyleak_model"])
-        self.assertNotIn("--context-model", run.call_args_list[2].args[0])
-        self.assertIn("--provider-formats", run.call_args_list[2].args[0])
+        self.assertIn("--hybrid-model", run.call_args_list[2].args[0])
+        self.assertIn("error", result["keyleak_hybrid"])
+        self.assertNotIn("--context-model", run.call_args_list[3].args[0])
+        self.assertIn("--provider-formats", run.call_args_list[3].args[0])
+        self.assertIn("--provider-formats", run.call_args_list[5].args[0])
+        self.assertIn("--hybrid-model", run.call_args_list[5].args[0])
+        self.assertIn("error", result["keyleak_hybrid_combined"])
         self.assertIn("error", result["keyleak_formats"])
         self.assertIn("error", result["keyleak_combined"])
 

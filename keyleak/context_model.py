@@ -476,9 +476,11 @@ def _eligible_literal(text, match, provider_formats):
     return not (_META_WORD.search(left[-22:]) or _EXAMPLE.search(left))
 
 
-def model_matches(text, folded, rule_spans, *, provider_formats=False):
+def model_matches(text, folded, rule_spans, *, provider_formats=False, hybrid=False):
     """Keep provider spans authoritative and emit nonoverlapping model leads in order."""
     base, context, role = weights()
+    if hybrid:
+        from .hybrid_model import score
     rule_spans.sort(reverse=True)
     initial = _initial_matches(text, folded, rule_spans.copy(), base, context, provider_formats)
     prior = next(initial, None)
@@ -493,14 +495,7 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
         if start < end:
             continue
         reviewing = prior is not None and prior.span() == match.span()
-        if reviewing:
-            # Only reconsider an existing lead if its context could denote
-            # a reference, example, label or field name.
-            left = text[max(0, start - 48):start]
-            if not (_META_WORD.search(left) or _EXAMPLE.search(left) or _LOOKUP.search(left)
-                    or _SIGNAL.search(match[0])):
-                continue
-        else:
+        if not reviewing:
             if prior and prior.start() < stop:
                 continue
             while rule_spans and rule_spans[-1][1] <= start:
@@ -509,19 +504,28 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
                 continue
             if not _eligible_literal(text, match, provider_formats):
                 continue
-        vector = tuple(extended_features(text, start, stop, features(text, start, stop), role=True))
-        if vector not in scores:
-            if len(scores) >= 1024:
-                scores.clear()
-            scores[vector] = margin(vector, role)
+        decision = score(text, start, stop) if hybrid else 0
+        if reviewing and not decision:
+            # v4 rechecks only leads that could be references, examples or labels.
+            left = text[max(0, start - 48):start]
+            if not (_META_WORD.search(left) or _EXAMPLE.search(left) or _LOOKUP.search(left)
+                    or _SIGNAL.search(match[0])):
+                continue
+        if not decision:
+            vector = tuple(extended_features(text, start, stop, features(text, start, stop), role=True))
+            if vector not in scores:
+                if len(scores) >= 1024:
+                    scores.clear()
+                scores[vector] = margin(vector, role)
+            accept = scores[vector] >= (-_ROLE_MARGIN if reviewing else _ROLE_MARGIN)
+        else:
+            accept = decision > 0
+        if accept:
+            yield prior if reviewing else match
+        if accept or reviewing:
+            end = stop
         if reviewing:
-            if scores[vector] >= -_ROLE_MARGIN:
-                yield prior
-            end = stop
             prior = next(initial, None)
-        elif scores[vector] >= _ROLE_MARGIN:
-            yield match
-            end = stop
     if prior:
         yield prior
     yield from initial

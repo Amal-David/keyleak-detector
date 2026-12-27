@@ -244,14 +244,15 @@ The alerts file contains no input text. The original log is unchanged. Check bot
 
 ## Choose a text scan
 
-The default leak rules stay enabled in all four modes. Extra checks apply to text files and reconstructed source maps. They do not run inside the browser extension or on binary strings.
+The default leak rules stay enabled in every mode. Choose at most one model. Extra checks apply to text files and reconstructed source maps. They do not run inside the browser extension or on binary strings.
 
 | Options for local, inspect or guard | Best use |
 | --- | --- |
-| Neither | Check a build with KeyLeak's existing rules and no optional dependency. |
+| No flags | Check a build with KeyLeak's existing rules and no optional dependency. |
 | `--context-model` | Review free-form text, application-specific tokens, passwords and short codes. |
+| `--hybrid-model` | Review credential assignments, login arguments and values labelled later in a sentence. |
 | `--provider-formats` | Add a local check for recognized provider formats. |
-| `--provider-formats --context-model` | Review provider credentials plus passwords, phrases and short authentication codes. |
+| `--provider-formats` with either model | Review provider credentials plus passwords, phrases and short authentication codes. |
 
 Install the optional formats extra in the same Python environment as KeyLeak. From this checkout, run
 
@@ -282,11 +283,13 @@ The second classifier gives selected declined literals a second look. They must 
 
 The v4 role classifier examines nearby field names, punctuation, metadata, references and instructions. It can distinguish a password value from a reference to a password file. It considers both whole quoted literals and individual tokens. The scan looks for a credential cue up to 96 characters before a value or 48 after it. A score of at least 4 can add a lead. Only existing model leads with signs of a reference, example or label can be removed, and only with a score below −4. Uncertain cases keep their previous decision. Native rule findings always take precedence.
 
-Use `--context-model` alone for broad text review. Adding `--provider-formats` narrows the model's search to password and code contexts. Scores are decision margins, not probabilities. Neither option changes the default CLI severity threshold.
+With `--hybrid-model`, a small integer network makes the final role decision when it recognizes a clear binding or a metadata field, lookup or label. A zero score leaves the decision to v4. For example, the hybrid can flag the second argument of a login call while ignoring a secret name passed to a lookup. It can also miss a literal in a field named like metadata. See [hybrid results and limitations](benchmarks/README.md#hybrid-v1).
+
+Use either model alone for broad text review. Adding `--provider-formats` narrows the model's search to password and code contexts. Scores are decision margins. Neither option changes the default CLI severity threshold.
 
 The model skips common shell and environment references, named interpolation variables and selected metadata fields such as build IDs, schema IDs, cache keys and localization keys. A real credential under one of those names can be missed. Escaped strings, concatenations and multiline values can produce partial matches or no alert. The scanner leaves source files untouched.
 
-The wheel includes 192,086 bytes of tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. The report records `keyleak-gbt-v4` in the scan manifest and preserves the flag in the retest command.
+The wheel includes 192,086 bytes of tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. Local and inspection reports record `keyleak-gbt-v4` or `keyleak-hybrid-v1` in the scan manifest and preserve the flag in the retest command.
 
 The [rebuild instructions](benchmarks/README.md#rebuild-the-model) specify the training data and validation checks. V4 preserves the original 296 trees and adds 260 trees trained on synthetic developer text. It can cost more CPU when many values occur near credential labels. Before using model leads as a release gate, compare false alarms and latency on a representative set of your own approved inputs.
 

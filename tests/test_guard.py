@@ -82,6 +82,16 @@ class GuardTests(unittest.TestCase):
             self.assertEqual(events[0]["detector_id"], "leak.context_credential")
             self.assertNotIn(value.decode(), json.dumps(events))
 
+    def test_hybrid_detects_a_following_label_after_terminal_cleanup_without_echoing_input(self):
+        value = b"Z9eMi53" + b"kj18nq4TRT"
+        data = b"Paste " + value + b" under cl\x1b[0mient secret.\n"
+        self.assertEqual(self.run_guard(data, "--context-model")[1][-1]["findings"], 0)
+        code, events = self.run_guard(data, "--hybrid-model", "--fail-on", "medium")
+        self.assertEqual(code, 2)
+        self.assertEqual(events[:-1], [{"event": "finding", "line": 1,
+                                      "detector_id": "leak.context_credential", "severity": "medium"}])
+        self.assertNotIn(value.decode(), json.dumps(events))
+
     def test_overflow_and_invalid_utf8_do_not_hide_later_alerts(self):
         from keyleak.guard import MAX_RECORD_BYTES
         key = KEYS["github_pat"].encode()

@@ -1,10 +1,59 @@
 # Local secret detection benchmarks
 
-The independent tests below show a smaller gain than the development test. Start there to judge v4. Review the individual regressions and runtime costs before enabling model alerts in CI.
+Start with the [hybrid comparison](#hybrid-v1) to choose between the two optional classifiers. The [v4 comparison](#complete-credential-matches) measures the previous update against v3 on different inputs.
 
 **Scope.** This is a development run on macOS ARM64 with Python 3.12.9. The unreleased KeyLeak build still reports version 0.9.1. Use the code and weights from the same Git revision as this report. No scanner used live credential validation. Only aggregate results are included here.
 
 See the separate [weight-space and neural study](../../scripts/weight_lab/README.md) and its [frozen results](weight-study.json) for experiments after v4. Its documents and denominators differ from those below.
+
+## Hybrid v1
+
+**Decision.** Offer `--hybrid-model` alongside `--context-model` on local files, inspected text and guard input. Rules alone remain the default. Before opening the two test sets, the acceptance criteria were more exact targets, no net increase in benign documents flagged across the sets, unchanged native findings and a CPU-only model under 311,160 bytes. The public comparison below shows why v4 remains useful.
+
+### Frozen synthetic comparison
+
+Two agents wrote the [project](../../scripts/weight_lab/projects.py) and [operations](../../scripts/weight_lab/operations.py) generators separately without seeing the scanner or training examples. They supplied input digests before scoring. The classifier code, weights and thresholds were fixed before opening either set. The [paired results](hybrid.json) include the input and source hashes, scenario totals, losses and gains. The v4 counts also matched a separate run against commit `90ac01d`.
+
+| Set | Exact v4 | Exact hybrid | Complete v4 → hybrid | Benign documents flagged v4 → hybrid |
+| --- | ---: | ---: | ---: | ---: |
+| Project excerpts | 677/690 | 684/690 | 677 → 684 | 35 → 5 of 720 |
+| Operations | 508/880 | 520/880 | 531 → 543 | 13 → 13 of 880 |
+| Total | 1,185/1,570 | 1,204/1,570 | 1,208 → 1,227 | 48 → 18 of 1,600 |
+
+Exact recall rose from **75.5% to 76.7%**. Each exact finding matches both UTF-8 boundaries. A complete finding can be wider. The hybrid added 19 exact hits, lost no exact or complete hits, and triggered no new control alerts. Both versions preserved all 25 native findings and produced five unrelated spans on positive documents. Hybrid v1 still missed 341 targets entirely and found only part of two.
+
+**Where the gains came from.** All 30 cleared alerts came from variations of a single Go secret-store lookup. The seven project gains came from PHP, TOML, TypeScript and XML. Operations gained nine exact targets in CI output and three in support messages. Chat stayed at 87/220 and application logs at 182/220. Repeated templates make these outcomes correlated. Do not extrapolate the reduction in alerts to production repositories.
+
+The 3,000 documents and 1,570 labelled values were distinct. Neither set shared an exact text or labelled value with the other, the two development sets, or the 33,318 texts and 7,163 labelled values checked across the training inputs, synthetic augmentation and contrast pairs before training exclusions. Similar templates can still occur. Treat the published sets as regression fixtures.
+
+### Design and development
+
+The [integer network](../../keyleak/hybrid_model.py) reads at most 80 characters to the left and 64 to the right of a candidate. Nine binary inputs feed three threshold units with 27 directly assigned weights, three thresholds and three output weights. Two units require a credential binding and a mixed or varied value. The third recognizes metadata, lookups and labels. A positive score accepts a lead, a negative score rejects it and zero defers to v4. These decisions happen at the final role check, after the original candidate and provider checks. Neither the network nor v4 can suppress native findings.
+
+On the [selection set](../../scripts/weight_lab/selection.py), reusing the first study's program at +7 and −6 raised exact hits from 545 to 582 but lost 23 earlier exact hits and raised 11 new alarms. The first binding-based variant mistook punctuation after some values for field labels. Development revisions narrowed the label and argument checks. Before the blind comparison the revised prototype reached 603/820 exact with 27/860 controls flagged, versus 545 and 36 for v4. On the [second development set](../../scripts/benchmark_cases/development.py) it reached 757/832 exact and 12/1,200 controls flagged, versus 702 and 22 for v4. These numbers informed the design.
+
+**Cost.** Both modes use the same 192,086 bytes of learned trees. The entire additional Python module, including its integer weights and feature extraction, is 3,729 bytes. The wheel compresses those two files to 72,441 and 1,781 bytes respectively. Inference uses the Python standard library. On the 3,000 documents above, three timed passes after one warm-up per mode took a median of 4,641 ms of process CPU time with v4 and 4,806 ms with the hybrid (+3.6%). The order alternated each pass. These are in-memory `scan_text` measurements on a busy host, excluding file reads and CLI startup.
+
+### Public eGemma comparison
+
+The [repeat run](egemma-hybrid.json) used the same 3,851 generated snippets, input digest and line-level scoring as the [earlier comparison](#generated-text-and-lookalikes). All 8,290 labelled lines were in scope. A line hit can cover the wrong part of a secret. This public dataset was already known during development.
+
+| Scanner | True positives | False positives | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| KeyLeak rules | 276 | 0 | 100.0% | 12.9% | 22.8% |
+| KeyLeak v4 | 1,474 | 23 | 98.5% | 68.8% | 81.0% |
+| KeyLeak hybrid v1 | 1,482 | 28 | 98.1% | 69.1% | 81.1% |
+| Gitleaks 8.30.1 | 778 | 24 | 97.0% | 36.3% | 52.8% |
+| CredSweeper 1.5.9 | 543 | 437 | 55.4% | 25.3% | 34.8% |
+
+The hybrid found eight more positive lines and flagged five more negative lines than v4. This small F1 change does not establish a general advantage. Review both configurations on approved examples from the intended workflow.
+
+Run the following from a checkout. The first command uses only the included synthetic generators. For the second, prepare `$data/generated.jsonl` and the peer tools as described in [Reproduce from a checkout](#reproduce-from-a-checkout). The benchmark accepts both flags to launch separate scanners. Each scanner invocation accepts only one.
+
+```bash
+python -m scripts.weight_lab.hybrid
+python scripts/benchmark_secrets.py --egemma "$data/generated.jsonl" --context-model --hybrid-model
+```
 
 ## Complete credential matches
 

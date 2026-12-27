@@ -34,7 +34,7 @@ from typing import Optional
 
 from .chain_of_custody import build_envelope
 from .local_scanner import SKIP_DIRS, scan_path
-from .models import ScanReport, build_coverage
+from .models import ContextModel, ScanReport, build_coverage
 from .reporting import build_report
 from .redaction import new_run_salt, redact_url
 
@@ -361,7 +361,7 @@ def _snapshot_archive(archive: Path, snapshot: Path, limit: int, *, copy_budget:
 
 
 def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str, *,
-                         packaged: bool, context_model: bool, provider_formats: bool) -> ScanReport:
+                         packaged: bool, context_model: bool | ContextModel, provider_formats: bool) -> ScanReport:
     """Scan nested snapshots with shared limits and retain findings from successful siblings."""
     pending = [(archive, source, 0, None)]
     extraction_budget = {"bytes": 0, "entries": 0}
@@ -465,7 +465,7 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
     return report
 
 
-def scan_archive_report(archive: Path, *, profile: str, scan_binaries: bool, context_model: bool = False,
+def scan_archive_report(archive: Path, *, profile: str, scan_binaries: bool, context_model: bool | ContextModel = False,
                         provider_formats: bool = False, packaged: bool = False, source: Optional[str] = None) -> ScanReport:
     """Keep the logical release identifier separate from the temporary snapshot."""
     archive = archive.expanduser().resolve()
