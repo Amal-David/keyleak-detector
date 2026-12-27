@@ -5,6 +5,13 @@ from keyleak.redaction import redact_url, redact_value
 
 
 class UrlRedactionTests(unittest.TestCase):
+    def test_embedded_url_logins_are_not_part_of_report_labels(self):
+        for login in ("worker:local-fixture", "local-fixture", "worker:abc@def"):
+            url = f"Source map: https://{login}@app.invalid/file.js#src/file.ts"
+            self.assertEqual(redact_url(url), "Source map: https://***@app.invalid/file.js#src/file.ts")
+        ordinary = "https://cdn.invalid/@scope/name.js"
+        self.assertEqual(redact_url(ordinary), ordinary)
+
     def test_preserves_raw_spelling_and_redacts_only_existing_secret_keys(self):
         marker = "synthetic-qa-value-only"
         masked = redact_value(marker)

@@ -1,4 +1,7 @@
 import { isFirstPartyDomain } from './false-positives.js';
+import { COMPILED_PATTERNS } from './patterns.js';
+
+const PROVIDER_PATTERNS = Object.values(COMPILED_PATTERNS).filter(entry => entry.provider_token);
 
 const SEVERITY_ORDER = {
   info: 0,
@@ -171,11 +174,22 @@ export function scrubSnippet(snippet, preserve = '') {
 }
 
 export function redactUrl(url) {
-  const text = String(url || '');
+  let text = String(url || '');
   if (!text) return '';
-  return text.replace(/([?&])([^=&]+)=([^&#]+)/g, (match, separator, key, rawValue) => {
-    if (!SECRET_QUERY_KEYS.has(String(key).toLowerCase())) return match;
-    return `${separator}${key}=${redactValue(rawValue)}`;
+  // A source URL may contain credentials that never appeared in the scanned body.
+  text = text.replace(/:\/\/[^/\s?#]+@/g, '://[redacted]@');
+  for (const { pattern } of PROVIDER_PATTERNS) text = text.replace(pattern, '[redacted]');
+  return text.replace(/([?&])([^=?&#]+)=([^&#]+)/g, (match, separator, key, value) => {
+    try {
+      if (!SECRET_QUERY_KEYS.has(decodeURIComponent(key).toLowerCase())) {
+        if (!value.includes('%')) return match;
+        const decoded = decodeURIComponent(value);
+        if (!PROVIDER_PATTERNS.some(({ pattern }) => decoded.search(pattern) >= 0)) return match;
+      }
+    } catch {
+      // A malformed escape must not leave a possibly sensitive value in the report.
+    }
+    return `${separator}${key}=[redacted]`;
   });
 }
 
@@ -191,7 +205,7 @@ export function stableId(parts, prefix = 'finding') {
 
 export function normalizeFinding(raw) {
   const severity = normalizeSeverity(raw.severity);
-  const source = raw.source || raw.evidence?.source || 'unknown';
+  const source = redactUrl(raw.source || raw.evidence?.source || 'unknown');
   const rawValue = raw.raw_value ?? raw.value ?? raw.match ?? '';
   const redactedValue = raw.redacted_value || raw.evidence?.redacted_value || redactValue(rawValue);
   const requestUrl = redactUrl(raw.url || raw.request_url || raw.evidence?.request_url || '');
@@ -257,6 +271,9 @@ export function persistentSnapshot(data) {
     delete value.raw_value;
     delete value.raw_sample_rows;
     delete value.rawSampleRows;
+    for (const key of ['url', 'target', 'source', 'request_url', 'retest_command']) {
+      if (typeof value[key] === 'string') value[key] = redactUrl(value[key]);
+    }
     for (const nested of Object.values(value)) stripRawValues(nested);
   };
   stripRawValues(safe);
@@ -340,13 +357,14 @@ export function buildReport(target, findings, stats = {}, extra = {}) {
 
   const packs = extra.packs || ['leak', 'appsec', 'access-control'];
   const coverage = coverageForStats(stats);
+  const safeTarget = redactUrl(target || '');
   return {
-    target: redactUrl(target || ''),
+    target: safeTarget,
     scan_mode: 'extension-launch-gate',
     generated_at: new Date().toISOString(),
     verdict: verdictForFindings(reportFindings, { target, coverage }),
     summary: summarizeFindings(reportFindings),
-    retest_command: target ? `keyleak scan ${redactUrl(target)}` : 'keyleak scan <url>',
+    retest_command: target ? `keyleak scan ${safeTarget}` : 'keyleak scan <url>',
     findings: reportFindings,
     coverage,
     packs,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import re
 from typing import Optional
 from urllib.parse import unquote_plus
 
@@ -98,7 +99,8 @@ def redact_url(url: object) -> str:
     from .detectors import redact_secrets  # both modules import redaction through models
     from .suppressions import PROVIDER_TOKEN_DETECTORS
 
-    text = str(url)
+    # Source labels may embed a URL after a path or a diagnostic prefix.
+    text = re.sub(r"://[^/\s?#]+@", "://***@", str(url))
 
     output = []
     # Preserve raw URL spelling and the existing treatment of fragments and keys

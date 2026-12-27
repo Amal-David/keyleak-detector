@@ -66,6 +66,10 @@ The model runs on text, including reconstructed source maps. The browser app, Ch
 
 ## Measured results
 
+The optional 26,562-byte model now covers more of a credential when punctuation or padding appears inside quotes. On [600 synthetic assignments](docs/benchmarks/README.md#complete-credential-matches), complete matches rose from **220 to 396**. Both versions flagged 8 of 600 matched controls. A broader test of configuration, messages and source code stayed at 215 of 504. The model weights are unchanged.
+
+Two improvements also work with rules alone. [Offline coverage tests](docs/benchmarks/README.md#release-and-log-coverage) found the expected credential in all 18 ZIP locations and all 23 test strings split by terminal colors. Use `inspect` on the archive you ship and `guard` on the log stream you produce.
+
 On [3,851 synthetic snippets](docs/benchmarks/README.md), the built-in rules found 276 of 2,144 positive lines. Adding the context model found 1,187, with 18 alerts on 6,146 negative lines. **957 positive lines were still missed.** These line-level results describe one dataset and include no live credential verification.
 
 ## Pick a way to run it

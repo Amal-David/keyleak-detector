@@ -20,7 +20,7 @@ class GuardTests(unittest.TestCase):
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         ) as child:
             try:
-                child.stdin.write(f"clean\nprivate_note {value}\n".encode())
+                child.stdin.write(f"clean\nprivate_note \x1b[1;32m{value}\x1b[0m\n".encode())
                 child.stdin.flush()
                 with selectors.DefaultSelector() as selector:
                     selector.register(child.stdout, selectors.EVENT_READ)
@@ -46,6 +46,32 @@ class GuardTests(unittest.TestCase):
                 patch("socket.socket.connect", side_effect=AssertionError("unexpected connection")):
             code = main(["guard", *args])
         return code, [json.loads(line) for line in output.getvalue().splitlines()]
+
+    def test_color_changes_inside_tokens_preserve_other_alerts_and_line_numbers(self):
+        token = KEYS["github_pat"]
+        split = token[:4] + "\x1b[38:2::40:20:10m" + token[4:]
+        other = KEYS["aws_access_key"]
+        code, events = self.run_guard(f"\x1b[32mPASS\x1b[m\r\n{split} {other}".encode())
+        self.assertEqual(code, 2)
+        self.assertCountEqual([(e["line"], e["detector_id"]) for e in events[:-1]],
+                              [(2, "leak.github_pat"), (2, "leak.aws_access_key")])
+        self.assertEqual(events[-1]["coverage"], "complete")
+
+    def test_color_processing_keeps_raw_boundaries_and_shares_the_finding_limit(self):
+        token = KEYS["github_pat"]
+        raw = token + "\x1b[0mtext"
+        styled = "\x1b[32m" + token[:4] + token[4:][::-1]
+        with patch("keyleak.guard.MAX_FINDINGS_PER_RECORD", 1):
+            code, events = self.run_guard(f"{raw} {styled}\n".encode())
+        self.assertEqual(code, 2)
+        self.assertEqual(events[0]["detector_id"], "leak.github_pat")
+        self.assertEqual(events[1], {"event": "gap", "line": 1, "reason": "finding_limit"})
+        self.assertEqual((events[-1]["findings"], events[-1]["gaps"]), (1, 1))
+
+    def test_terminal_editing_commands_do_not_join_unrelated_fragments(self):
+        token = KEYS["github_pat"]
+        code, events = self.run_guard((token[:4] + "\x1b[2K" + token[4:]).encode())
+        self.assertEqual((code, events[-1]["findings"]), (0, 0))
 
     def test_model_lead_at_eof_respects_threshold_without_exposing_the_value(self):
         value = b"J9f!" + b"R3c9Wk2BhTxq"

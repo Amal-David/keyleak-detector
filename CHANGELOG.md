@@ -15,7 +15,15 @@ and the project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The local classifier checks complete quoted assignments with punctuation and padding. It skips common environment variable references. The weights and default thresholds are unchanged.
+- `guard` checks terminal-colored lines with and without style codes. It applies the same limit of 100 findings to the combined results.
+- `inspect` checks supported configuration files in bundled dependencies, nested builds and metadata shipped inside archives. Local scans reconstruct embedded originals from standalone source maps and report incomplete maps.
 - Binary scanning reads supported Android DEX string tables and accepts individual binaries up to 32 MiB within the 100 MiB aggregate limit. Nested ZIP-based packages use the shared archive budgets.
+
+### Security
+
+- Local reports mask recognized provider tokens in file names, archive labels and replay metadata. The browser extension also scrubs stored tab URLs and source labels when it starts.
+- A failed format check or an invalid match range marks coverage incomplete without copying the checker's exception text into a report.
 
 ## [0.9.1] — 2026-12-25
 

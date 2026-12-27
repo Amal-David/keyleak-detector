@@ -20,6 +20,8 @@ The project does not require a hosted service for scanning.
 
 `inspect` reads local archives through temporary snapshots and extraction directories. That means unredacted package contents may exist temporarily on local storage. Use an appropriately protected temporary directory. The scanner does not install or execute the package.
 
+Reports mask recognized provider tokens in local paths and archive labels. The browser extension cleans saved tab URLs and nested source and request labels on upgrade. Names can still reveal private project details or unrecognized credentials. Review reports before sharing them. If a retest command contains a masked path, supply the original path locally.
+
 An `npm:` target with `--authorized` discloses the package name and requested version to the public npm registry. The client rejects redirects and verifies the archive against the SHA-512 digest from that same registry. This detects transfer mismatches but cannot establish publisher trust. `--offline` refuses registry targets. For private packages use a local tarball.
 
 ## Authenticated Scans

@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from .models import Evidence, Finding
+from .redaction import redact_url
 
 LIFECYCLE_HOOKS = ("preinstall", "install", "postinstall", "prepare", "prepublish", "prepublishOnly")
 
@@ -70,7 +71,7 @@ _URL_QUERY_RE = re.compile(r"\?[^#\s]+")
 
 
 def sanitize_spec(spec: str) -> str:
-    return _URL_QUERY_RE.sub("?***", _URL_AUTH_RE.sub(r"\1://***@", spec.strip()))
+    return redact_url(_URL_QUERY_RE.sub("?***", _URL_AUTH_RE.sub(r"\1://***@", spec.strip())))
 
 
 # A dependency value that is NOT a registry version: a git ref, github shorthand,
@@ -110,9 +111,7 @@ def _iter_manifests(root: Path, *, cap: int) -> Tuple[List[Path], bool]:
 
 def _package_label(manifest: Path, data: Dict) -> str:
     name = data.get("name")
-    if isinstance(name, str) and name:
-        return name
-    return manifest.parent.name
+    return redact_url(name if isinstance(name, str) and name else manifest.parent.name)
 
 
 def _scan_scripts(manifest: Path, data: Dict, *, is_root: bool) -> List[Finding]:
@@ -186,6 +185,7 @@ def _scan_git_ref_deps(manifest: Path, data: Dict) -> List[Finding]:
                 continue
             # optionalDependencies git-ref is the specific Shai-Hulud IOC.
             severity = "high" if dep_field == "optionalDependencies" else "medium"
+            dep_name = redact_url(dep_name)
             safe_spec = sanitize_spec(spec)  # mask any embedded credentials
             findings.append(
                 Finding(

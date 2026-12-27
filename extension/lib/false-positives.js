@@ -79,7 +79,7 @@ function isDocumentationValue(lower) {
  * @param {Object} detector - The pattern entry that matched
  * @returns {boolean} true if false positive
  */
-export function isFalsePositive(value, { severity = '', min_match_length = 0, min_entropy = 0, provider_token = false } = {}) {
+export function isFalsePositive(value, { id, severity = '', min_match_length = 0, min_entropy = 0, provider_token = false } = {}) {
   if (!value || typeof value !== 'string') return true;
   value = value.trim();
   // Short values are mostly minified code, unless the pattern itself is specific.
@@ -97,6 +97,7 @@ export function isFalsePositive(value, { severity = '', min_match_length = 0, mi
   // A provider's key format is proof enough: the rules below judge the shape of
   // free text and would drop, for example, any random key that contains "atob".
   if (provider_token) return false;
+  if (id === 'bearer_token' && /^(?:public[_-]|publishable[_-]|pk_|client_id_|client-id-)/i.test(value)) return true;
 
   // Too few unique characters. One-time codes are shorter than this can judge.
   if (value.length >= 10 && (/^\d+$/.test(value) || /^[a-zA-Z]+$/.test(value))) {
@@ -540,11 +541,14 @@ export function isSigningParameter(content, index) {
 // Mirrors _is_placeholder_url_login and _is_local_dev_url in keyleak/local_scanner.py.
 const LOCAL_URL = /:\/\/(?:[^@/\s]+@)?(?:localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|0\.0\.0\.0|host\.docker\.internal|[a-z0-9-]+\.(?:local|test|localhost|lan|invalid))(?::\d+)?(?:[/?#]|$)/i;
 const URL_LOGIN = /:\/\/([^:@/\s]*):([^@\s]+)@([a-z0-9.-]+|\[[0-9a-f:.]+\])/i;
-const TEMPLATED_PASSWORD = /\$\{|\$\(|\{\{|^\$\w+$|^\{.*\}$|^<.*>$|^%\w+%?$|^\*+$|^\[.*\]$|^\.{3,}$/;
+const TEMPLATED_PASSWORD = /\$\{|\$\(|\{\{|^\$\w+$|^\{.*\}$|^<.*>$|^%\w+%$|%[sd]|^\*+$|^\[.*\]$|^\.{3,}$/;
 const DOCUMENTATION_HOST = /(?:^|\.)example(?:\.(?:com|org|net))?$/i;
 const DEFAULT_PASSWORDS = new Set([
   'postgres', 'postgresql', 'root', 'password', 'pass', 'passwd', 'changeme', 'change-me', 'dev', 'test',
   'testing', 'admin', 'default', 'secret', 'example', 'placeholder', 'token',
+  'hunter2', 'posthog', 'prisma', 'hatchet', 'convex', 'supabase', 'redis', 'mysql', 'mongodb',
+  'mongo', 'rabbitmq', 'kafka', 'minio', 'elastic', 'elasticsearch', 'clickhouse', 'temporal',
+  'appuser', 'app', 'user', 'service', 'ci', 'ci-user', 'ci_user',
 ]);
 
 export function isPlaceholderUrl(text) {
@@ -552,6 +556,7 @@ export function isPlaceholderUrl(text) {
   const login = URL_LOGIN.exec(text);
   if (!login) return false;
   const [, user, password, host] = login;
+  if (!/^https?:/i.test(text) && /(?:[_-](?:password|pass|pwd|secret)|_credential)$/i.test(password)) return true;
   return LOCAL_URL.test(login[0]) || DOCUMENTATION_HOST.test(host) || TEMPLATED_PASSWORD.test(password)
     || DEFAULT_PASSWORDS.has(password.toLowerCase()) || user.toLowerCase() === password.toLowerCase()
     || isDocumentationValue(password.toLowerCase());

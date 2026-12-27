@@ -3,6 +3,11 @@ import test from 'node:test';
 
 test('service worker waits for startup privacy migration before persisting tab data', async () => {
   const stored = {
+    keyleak_privacy_migration_version: 1,
+    keyleak_tab_8: {
+      findings: [{ source: 'https://app.invalid/?token=earlier-value',
+        evidence: { request_url: 'https://service:earlier-value@app.invalid/' } }],
+    },
     keyleak_tab_7: {
       findings: [{ id: 'old', raw_value: 'legacy-secret', redacted_value: '****' }],
       stats: {},
@@ -81,7 +86,9 @@ test('service worker waits for startup privacy migration before persisting tab d
     const result = await response;
 
     assert.equal(result.ok, true, JSON.stringify(result));
-    assert.equal(stored.keyleak_privacy_migration_version, 1);
+    assert.equal(stored.keyleak_privacy_migration_version, 2);
+    assert.equal(stored.keyleak_tab_8.findings.length, 1);
+    assert.equal(JSON.stringify(stored).includes('earlier-value'), false);
     assert.equal(stored.keyleak_tab_7.stats.storage, 1);
     assert.equal(JSON.stringify(stored).includes('legacy-secret'), false);
   } finally {

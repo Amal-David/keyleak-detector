@@ -16,6 +16,7 @@ from . import __version__
 from .detectors import DETECTOR_PACKS, normalize_packs
 from .local_scanner import DEFAULT_INCLUDES, scan_path
 from .models import ScanReport, coverage_is_incomplete
+from .redaction import redact_url
 from .reporting import (
     build_report,
     fail_threshold_met,
@@ -203,7 +204,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(str(exc), file=sys.stderr)
             return 1
         if not Path(args.path).expanduser().exists():
-            print(f"Path not found: {args.path}. To scan a running app, use `keyleak browser-scan <url>`.", file=sys.stderr)
+            print(f"Path not found: {redact_url(args.path)}. To scan a running app, use `keyleak browser-scan <url>`.", file=sys.stderr)
         report = scan_path(
             args.path, includes=_split_includes(args.include), profile=args.launch_profile,
             packs=packs, scan_node_modules=args.scan_node_modules, scan_dist=args.scan_dist,
@@ -828,7 +829,7 @@ def _emit_report(report, args: argparse.Namespace) -> int:
                 apply_defaults=not getattr(args, "no_default_suppressions", False),
             )
         except (OSError, ValueError) as exc:
-            print(f"Unable to load suppression file: {exc}", file=sys.stderr)
+            print(f"Unable to load suppression file: {redact_url(exc)}", file=sys.stderr)
             return 1
 
     if getattr(args, "command", "") == "local" and "scan_manifest" in report.extra:
@@ -838,7 +839,7 @@ def _emit_report(report, args: argparse.Namespace) -> int:
         for name in ("baseline", "allowlist"):
             value = getattr(args, name, "")
             if value:
-                value = str(Path(value).expanduser().resolve())
+                value = redact_url(Path(value).expanduser().resolve())
                 command.extend(["--" + name, value])
                 policy[name] = value
         for name in ("offline", "no_default_suppressions"):

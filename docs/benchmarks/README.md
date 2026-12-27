@@ -4,6 +4,39 @@ The broad context model found the most labelled lines on all three synthetic tex
 
 **Scope.** This is a development run on macOS ARM64 with Python 3.12.9. The unreleased KeyLeak build still reports version 0.9.1. Use the code and weights from the same Git revision as this report. No scanner used live credential validation. Only aggregate results are included here.
 
+## Complete credential matches
+
+An alert on the right line can cover only part of a password. This comparison requires one finding to cover the entire marked value. A partial match overlaps the value without covering it. A control counts once if it triggers any alert. The [aggregate results](boundaries.json) include source and input hashes and all four scanner configurations. The table compares rules plus `--context-model` at [8f893f8](https://github.com/Amal-David/keyleak-detector/commit/8f893f879c2fbd9c59baff5ba799c8d1dac1f24e) and in this revision.
+
+| Synthetic set | Complete before | Complete now | Partial before → now | Control alerts before → now |
+| --- | ---: | ---: | ---: | ---: |
+| Assignments | 220/600 | 396/600 | 74 → 18 | 8 → 8 of 600 |
+| Broader transfer test | 215/504 | 215/504 | 13 → 13 | 33 → 33 of 720 |
+| Development regression set | 271/340 | 291/340 | 9 → 0 | 10 → 10 of 320 |
+
+All complete matches in the table had exact boundaries. The assignment test pairs the same generated value with a credential field and an ordinary field across 12 syntaxes and 10 value styles. An independent evaluator generated and sealed these pairs without seeing the implementation. This was the last test opened. The scanner still missed 186 values entirely. Both versions alerted on eight controls.
+
+The transfer test includes source code, configuration, messages and operational text. It was first scored before the final restriction on field names. The result stayed flat. The development set includes 320 positive records with 340 targets and 30 ambiguous records excluded from the main counts. It informed the fix. Each suite reuses templates, so the examples are correlated. All three sets are now public regression tests. They do not establish performance on previously unseen production software.
+
+### What changed and what failed
+
+The scanner now scores a whole quoted value when the ordinary candidate stops early inside a credential assignment. It keeps rule matches first and skips common environment lookups. A broader version added four false alarms on cache keys in the generated eGemma data. Requiring a credential field for the added candidates removed those four alerts. The three public line-level comparisons below reproduced the previous totals.
+
+A retrained classifier improved development validation from 247 to 269 hits out of 344. On the first sealed comparison, it gained 12 complete spans but lost seven, and control alerts rose from 10 to 21. A search of 935 calibration settings and 1,536 ways to combine the classifiers yielded no improvement that held up on both selection and verification data under the no-loss and no-extra-alarm criteria. These were settings of related models. KeyLeak retains the 26,562-byte weights. The [replay](#replay-the-boundary-and-coverage-tests) compares the two shipped source snapshots. It excludes discarded experimental weights.
+
+## Release and log coverage
+
+[Coverage results](coverage.json) · [Offline fixture generator](../../scripts/benchmark_coverage.py)
+
+| Rules-only test | Before | Now |
+| --- | ---: | ---: |
+| ZIP paths with a correctly attributed alert | 3/18 | 18/18 |
+| Plain log records | 23/23 | 23/23 |
+| Terminal color around a credential | 1/23 | 23/23 |
+| Terminal color inserted after four characters | 0/23 | 23/23 |
+
+The ZIP contains one synthetic token repeated in 18 locations and one ordinary file. Coverage changed from incomplete to complete on this fixture. The log test requires the expected detector on the correct line. These tests measure placement handling for known patterns. They say little about unknown credential formats.
+
 ## Generated text and lookalikes
 
 [Machine-readable results](egemma-generated.json) · [Dataset revision](https://huggingface.co/datasets/nekomimi-llc/egemma-pii-secrets-synthetic/tree/46103d2b35a1c67c0216becc3307e12009778eb3/generated)
@@ -60,16 +93,46 @@ Only the 56 rows marked `credential` were included. The scorer used each row's `
 
 ## Live pipe measurements
 
-[Individual timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
+[Baseline timings](stream-baseline.json) · [Current timings](stream.json) · [Benchmark script](../../scripts/benchmark_guard.py)
 
 Each of five fresh processes per mode read 1,001 synthetic lines. The producer wrote one provider token, flushed, and waited for KeyLeak to emit the correct alert **before closing stdin**. It then sent 1,000 more lines, including a password and a second provider token. The harness checked positions, the gate exit, output redaction and complete coverage on every run.
 
 | Configuration | Alerts per run | Median first alert including startup | Median subsequent lines/second |
 | --- | ---: | ---: | ---: |
-| Rules | 2 | 901.68 ms | 1463.5 |
-| Rules + context model | 3 | 1032.48 ms | 1486.4 |
+| Baseline rules | 2 | 122.84 ms | 17,065.2 |
+| Current rules | 2 | 134.70 ms | 32,570.0 |
+| Baseline rules + context model | 3 | 138.06 ms | 12,919.4 |
+| Current rules + context model | 3 | 137.45 ms | 25,548.9 |
 
-These figures include local process and pipe overhead. Host load varied substantially. The throughput ranges overlap, so this run cannot establish a speed advantage for either mode.
+These measurements include local process and pipe overhead. The baseline ran first on the same host. The current build uses required literal checks on short ASCII records. Median throughput rose 1.91× for rules and 1.98× with the model on this mostly ordinary, uncolored stream. Startup varies with host load. Styled records can require two scans.
+
+## Replay the boundary and coverage tests
+
+Use Python 3.12 with the formats extra installed. The following commands run offline from a checkout that contains the baseline commit. They copy only the new benchmark code into a temporary baseline checkout. Remove `--provider-formats` for a standard installation. Compare each mode's `all` counters with the corresponding suite in [boundaries.json](boundaries.json). The command also emits per-scenario and high-severity counts.
+
+```bash
+set -eu
+before="$(mktemp -d)"
+git archive 8f893f879c2fbd9c59baff5ba799c8d1dac1f24e | tar -x -C "$before"
+cp -R scripts/benchmark_cases scripts/benchmark_context.py scripts/benchmark_coverage.py "$before/scripts/"
+for source in "$before" "$PWD"; do
+  for suite in context transfer assignments; do
+    python "$source/scripts/benchmark_context.py" --suite "$suite" --provider-formats
+  done
+  python "$source/scripts/benchmark_coverage.py"
+  python "$source/scripts/benchmark_guard.py"
+done
+```
+
+The optional [local experiment board](../../scripts/experiment_board.py) coordinates separate processes through SQLite. Posts contain free text and stay on the machine. Use only synthetic experiment names and aggregate observations. The board does not scan or sanitize messages. Keep the database outside version control.
+
+```bash
+board="$(mktemp -d)/board.sqlite3"
+python scripts/experiment_board.py --db "$board" post evaluator all "Frozen input digest verified"
+python scripts/experiment_board.py --db "$board" read model --after 0
+```
+
+A channel reader receives that channel and broadcasts to `all`. Save the last message ID and pass it to `--after` to resume.
 
 ## Reproduce from a checkout
 

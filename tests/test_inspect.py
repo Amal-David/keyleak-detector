@@ -16,7 +16,7 @@ import requests
 
 from keyleak.cli import main
 from keyleak.binary_scanner import scan_binary_bytes
-from keyleak.detectors import Detector, detectors_for_packs
+from keyleak.detectors import CONTEXT_CREDENTIAL, Detector, detectors_for_packs
 from keyleak.local_scanner import scan_path, scan_text
 from keyleak.redaction import redact_value
 from tests.test_binary_scanner import SECOND_CANARY
@@ -101,6 +101,26 @@ class InspectTests(unittest.TestCase):
         self.assertEqual(self.cli("local", str(path), "--context-model", "--fail-on", "medium")[0], 0)
         self.assertEqual(self.cli("local", str(path), "--context-model", "--packs", "appsec")[0], 1)
 
+    def test_model_reports_one_complete_literal_including_punctuation_and_padding(self):
+        for field, literal in [("password", "Xt9kiHs" + ":^,;" + "bKchm2D"),
+                               ("client_secret", "aaEGStxpRkjjWs57" + "GrgfWxkmPnlh4+/Rgyu7KtVasr==")]:
+            with self.subTest(field=field):
+                text = f'"{field}": "{literal}"'
+                findings = scan_text(text, "stdin", [CONTEXT_CREDENTIAL], run_salt=b"unit",
+                                     byte_offset_base=0, byte_offset_width=1)
+                self.assertEqual(len(findings), 1)
+                evidence = findings[0].evidence
+                self.assertEqual((evidence.byte_offset, evidence.byte_length), (text.index(literal), len(literal)))
+                self.assertEqual(evidence.snippet, redact_value(literal, run_salt=b"unit"))
+                self.assertNotIn(literal, json.dumps(findings[0].to_dict()))
+
+    def test_model_does_not_promote_environment_lookups_or_generic_keys(self):
+        for expression in ('password="$SERVICE_PASSWORD"', 'password="%SERVICE_PASSWORD%"',
+                           'password=os.getenv("AUTH_SERVICE_KEY_2")', 'postal_code="123-456"',
+                           'cache_key="Xt9kiHs:^,;bKchm2D"'):
+            with self.subTest(expression=expression):
+                self.assertFalse(scan_text(expression, "stdin", [CONTEXT_CREDENTIAL]))
+
     def test_provider_formats_require_explicit_install_before_network_access(self):
         with patch.dict("sys.modules", {"redact_secret": None}), patch("requests.Session.request", side_effect=AssertionError):
             code, out, err = self.cli("inspect", "npm:client", "--authorized", "--provider-formats")
@@ -171,16 +191,16 @@ class InspectTests(unittest.TestCase):
             self.assertEqual(finding["evidence"]["snippet"], redact_value(value, run_salt=salt))
             self.assertNotIn(value, err)
 
-    def test_large_text_filter_keeps_provider_matches_and_custom_rules(self):
+    def test_text_filter_keeps_provider_matches_and_custom_rules(self):
         detectors = detectors_for_packs(["leak"])
         custom = Detector("github_pat", "CustomValue42", "medium", "Fixture", "Remove", ["text"])
         for sample in [*KEYS.values(), "CustomValue42", "IntrospectıonQuery", "uses: owner/action@v1"]:
-            with self.subTest(case=len(sample)):
-                text = "ordinary data\n" * 200 + sample
-                with patch.dict("keyleak.local_scanner.REQUIRED_LITERALS", clear=True):
-                    expected = scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test")
-                self.assertTrue(expected)
-                self.assertEqual(scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test"), expected)
+            for text in (sample, "ordinary data\n" * 200 + sample):
+                with self.subTest(case=len(text)):
+                    with patch.dict("keyleak.local_scanner.REQUIRED_LITERALS", clear=True):
+                        expected = scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test")
+                    self.assertTrue(expected)
+                    self.assertEqual(scan_text(text, "bundle.js", [*detectors, custom], run_salt=b"test"), expected)
 
     def test_binary_filter_matches_full_scan_including_custom_rules_and_padding(self):
         detectors = detectors_for_packs(["leak"])

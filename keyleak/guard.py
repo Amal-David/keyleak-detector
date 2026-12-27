@@ -1,6 +1,7 @@
 """Bounded, line-oriented secret checks for a local pipe."""
 
 import json
+import re
 from typing import BinaryIO, TextIO
 
 from .detectors import CONTEXT_CREDENTIAL, PROVIDER_FORMAT, detectors_for_categories
@@ -11,6 +12,7 @@ from .redaction import new_run_salt
 
 MAX_RECORD_BYTES = 64 * 1024
 MAX_FINDINGS_PER_RECORD = 100
+_SGR = re.compile(r"(?:\x1b\[|\x9b)[0-9;:]*m")
 
 
 def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool, provider_formats: bool,
@@ -46,6 +48,16 @@ def guard_stream(stream: BinaryIO, output: TextIO, *, context_model: bool, provi
         coverage = {"attempted": 0, "failed": 0, "reasons": []}
         matches = scan_text(text, "stdin", detectors, run_salt=salt, coverage=coverage,
                             max_findings=MAX_FINDINGS_PER_RECORD + 1)
+        # Removing terminal styles can also erase a token boundary. Keep raw
+        # alerts and deduplicate identical findings across both views.
+        plain = _SGR.sub("", text) if "\x1b" in text or "\x9b" in text else text
+        if plain != text and len(matches) <= MAX_FINDINGS_PER_RECORD:
+            seen = {(f.id, f.severity) for f in matches}
+            matches.extend(
+                f for f in scan_text(plain, "stdin", detectors, run_salt=salt, coverage=coverage,
+                                     max_findings=MAX_FINDINGS_PER_RECORD + 1)
+                if (f.id, f.severity) not in seen
+            )
         for finding in matches[:MAX_FINDINGS_PER_RECORD]:
             # Only fixed registry metadata belongs in a log sink. Even the
             # assignment name or a path could contain private data.

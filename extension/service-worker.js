@@ -35,7 +35,7 @@ import {
 const STORAGE_PREFIX = 'keyleak_tab_';
 const SETTINGS_KEY = 'keyleak_settings';
 const PRIVACY_MIGRATION_KEY = 'keyleak_privacy_migration_version';
-const PRIVACY_MIGRATION_VERSION = 1;
+const PRIVACY_MIGRATION_VERSION = 2;
 const MAX_FINDINGS_PER_TAB = 300;
 const MAX_REMOTE_BODY_SIZE = 2 * 1024 * 1024;
 const DEFAULT_PACKS = ['leak', 'appsec', 'access-control', 'baas'];

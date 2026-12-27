@@ -16,6 +16,8 @@ keyleak inspect npm:@scope/name@1.2.3 --authorized
 
 `inspect` runs the launch-gate leak rules on local files, directories and release archives. It checks packaged JavaScript in `package/dist`, includes supported dependency sources and keeps findings from test and example paths. It never installs dependencies, executes the inspected software or sends detected credentials for validation.
 
+When reviewing a release, scan the archive itself. A packaged dependency may include a manifest, environment file or source map absent from your source tree. The scanner checks supported files under bundled dependencies and nested `dist` directories. It also checks metadata directories such as `.git` in extracted archives. Live directories retain project exclusions. Each extracted tree has separate limits for dependency and build scans of 1,000 files, 5,000 directories and 50 MiB per scope. Archive extraction and binary scans share their respective budgets across nested containers.
+
 | Input | Recognized suffixes |
 | --- | --- |
 | General and npm archives | `.zip`, `.tar`, `.tar.gz`, `.tgz`, `.tar.bz2`, `.tar.xz` |

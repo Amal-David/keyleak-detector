@@ -22,6 +22,7 @@ import lzma
 import os
 import posixpath
 import re
+import stat
 import struct
 import shlex
 import tarfile
@@ -35,11 +36,12 @@ from .chain_of_custody import build_envelope
 from .local_scanner import SKIP_DIRS, scan_path
 from .models import ScanReport, build_coverage
 from .reporting import build_report
-from .redaction import new_run_salt
+from .redaction import new_run_salt, redact_url
 
 
 class ArchiveScanError(RuntimeError):
-    pass
+    def __init__(self, message: str):
+        super().__init__(redact_url(message))
 
 
 MAX_BINARY_ARCHIVE_ENTRIES = 10_000
@@ -374,8 +376,9 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
     while cursor < len(pending):
         current, prefix, depth, container = pending[cursor]
         cursor += 1
-        root = current if current.is_dir() else staging / str(cursor)
-        if not current.is_dir():
+        is_directory = current.is_dir()
+        root = current if is_directory else staging / str(cursor)
+        if not is_directory:
             root.mkdir()
             try:
                 _extract_binary_archive(current, root, budget=extraction_budget)
@@ -391,7 +394,8 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
             reasons.append("Archive member directory could not be read")
         for directory, dirs, files in os.walk(root, followlinks=False, onerror=walk_error):
             relative_parts = Path(directory).relative_to(root).parts
-            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS or d == "node_modules"
+            # A bounded extracted release can ship files even under project cache names.
+            dirs[:] = sorted(d for d in dirs if (packaged and not is_directory) or d not in SKIP_DIRS or d == "node_modules"
                              or (d == "dist" and (packaged or not relative_parts or "node_modules" in relative_parts)))
             inspected += len(dirs) + len(files)
             if inspected > MAX_BINARY_ARCHIVE_ENTRIES:
@@ -404,8 +408,8 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
                 if not member.name.lower().endswith(BINARY_ARCHIVE_SUFFIXES):
                     continue
                 children.append(member)
-                member_source = f"{prefix}!/{member.relative_to(root).as_posix()}" if not current.is_dir() else str(member)
-                record = {"source": member_source, "depth": depth + 1}
+                member_source = str(member) if is_directory else f"{prefix}!/{member.relative_to(root).as_posix()}"
+                record = {"source": redact_url(member_source), "depth": depth + 1}
                 containers.append(record)
                 if depth >= MAX_ARCHIVE_DEPTH:
                     record["status"] = "depth_limit"
@@ -413,7 +417,10 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
                     continue
                 try:
                     remaining = min(MAX_BINARY_ARCHIVE_MEMBER_BYTES, MAX_ARCHIVE_INPUT_BYTES - copy_budget["bytes"])
-                    if member.stat().st_size > remaining:
+                    info = member.stat()
+                    if not stat.S_ISREG(info.st_mode):
+                        raise ArchiveScanError("Nested archive input is not a regular file")
+                    if info.st_size > remaining:
                         raise ArchiveScanError("Nested archive input exceeds byte limit")
                     snapshot_dir = staging / f"input-{len(containers)}"
                     snapshot_dir.mkdir()
@@ -427,10 +434,10 @@ def _scan_binary_members(archive: Path, source: str, staging: Path, profile: str
         reports.append(scan_path(
             str(root), profile=profile, scan_binaries=True, run_salt=run_salt,
             _packaged=packaged, context_model=context_model, provider_formats=provider_formats,
-            binary_source_prefix=prefix if not current.is_dir() else None,
+            binary_source_prefix=None if is_directory else prefix,
             _binary_budget=binary_budget, _expanded_archives=children,
         ))
-    report = build_report(source, [f for item in reports for f in item.findings], scan_mode="archive", profile=profile,
+    report = build_report(redact_url(source), [f for item in reports for f in item.findings], scan_mode="archive", profile=profile,
                           packs=reports[0].extra["packs"])
     counts = {key: sum(item.extra["coverage"][key] for item in reports) for key in ("attempted", "completed", "skipped", "failed")}
     counts["attempted"] += len(reasons)
@@ -466,7 +473,7 @@ def scan_archive_report(archive: Path, *, profile: str, scan_binaries: bool, con
     if not archive.exists():
         raise ArchiveScanError(f"Archive not found: {archive}")
 
-    input_artifact = {"source": source, "kind": "directory" if archive.is_dir() else "archive"}
+    input_artifact = {"source": redact_url(source), "kind": "directory" if archive.is_dir() else "archive"}
     with tempfile.TemporaryDirectory() as tmp:
         extraction_root = Path(tmp) / "members"
         extraction_root.mkdir()
@@ -498,7 +505,7 @@ def scan_archive_report(archive: Path, *, profile: str, scan_binaries: bool, con
             report = scan_path(str(extracted), profile=profile, context_model=context_model, provider_formats=provider_formats,
                                binary_source_prefix=source if not archive.is_dir() else None)
 
-    report.target = source
+    report.target = input_artifact["source"]
     report.scan_mode = "archive"
     report.extra["input_artifact"] = input_artifact
     return report

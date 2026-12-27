@@ -1,12 +1,16 @@
 """No report format may contain a credential from the scanned files, whether or not a detector knows it."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from keyleak.audit import AuditOptions, run_audit
 from keyleak.cli import main
@@ -74,6 +78,108 @@ class ReportRedactionTests(unittest.TestCase):
                                   *([output_format] if output_format else []))
                     self.assertIn("github_pat", output)
                     self.assertNoFragment(secrets, output)
+
+    def test_local_and_inspect_mask_provenance_without_merging_distinct_findings(self):
+        names = [KEYS["github_pat"], KEYS["aws_access_key"]]
+        body = KEYS["npm_token"].encode()
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"KEYLEAK_FINDING_FINGERPRINT_KEY": "fixture"}):
+            for name in names:
+                Path(root, name + ".bin").write_bytes(body)
+            for mode in ("local", "inspect"):
+                args = [mode, root] + (["--scan-binaries"] if mode == "local" else [])
+                with self.subTest(mode=mode):
+                    output = _cli(*args, "--json")
+                    self.assertNoFragment(names, output)
+                    report = json.loads(output)
+                    findings = report["findings"]
+                    self.assertEqual(len(findings), 2)
+                    self.assertEqual(len(report["scan_manifest"]["artifacts"]), 2)
+                    self.assertEqual(len({f["fingerprint"] for f in findings}), 2)
+                    self.assertEqual(len({f["id"] for f in findings}), 2)
+                    for finding in findings:
+                        self.assertEqual(finding["evidence"]["byte_offset"], 0)
+                        self.assertEqual(finding["source"], finding["evidence"]["source"])
+                    for artifact in report["scan_manifest"]["artifacts"]:
+                        self.assertEqual(artifact["sha256"], hashlib.sha256(body).hexdigest())
+                    for output_format in ("--sarif", "--markdown", "--html", None):
+                        rendered = _cli(*args, *([output_format] if output_format else []))
+                        self.assertIn("npm_token", rendered)
+                        self.assertNoFragment(names, rendered)
+
+    def test_cli_masks_target_and_suppression_paths_in_replay_and_errors(self):
+        names = [KEYS["github_pat"], KEYS["aws_access_key"]]
+        with tempfile.TemporaryDirectory() as root:
+            target = Path(root, names[0] + ".txt")
+            policy = Path(root, names[1] + ".json")
+            target.write_text(KEYS["npm_token"])
+            policy.write_text('{"findings":[]}')
+            for args in (["inspect", str(target)], ["local", str(target), "--baseline", str(policy)]):
+                output = _cli(*args, "--json")
+                self.assertNoFragment(names, output)
+                self.assertIn("[redacted]", json.loads(output)["retest_command"])
+            target.unlink()
+            policy.unlink()
+            captured = io.StringIO()
+            with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
+                self.assertEqual(main(["local", str(target), "--allowlist", str(policy)]), 1)
+            self.assertNoFragment(names, captured.getvalue())
+
+    def test_package_labels_and_refs_are_redacted_before_truncation(self):
+        package, dep, ref = KEYS["github_pat"], KEYS["aws_access_key"], KEYS["anthropic_api_key"]
+        with tempfile.TemporaryDirectory() as root:
+            archive = Path(root, "package.zip")
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("node_modules/dependency/package.json", json.dumps({
+                    "name": package, "scripts": {"postinstall": "npm set registry"},
+                    "optionalDependencies": {dep: "github:fixture/" + ref},
+                }))
+            output = _cli("inspect", str(archive), "--json")
+            self.assertNoFragment([package, dep, ref], output)
+            self.assertIn("npm_lifecycle_hook", output)
+            self.assertIn("npm_git_ref_dependency", output)
+
+    def test_auxiliary_provider_match_cannot_escape_as_an_assignment_name(self):
+        label = "private" + _chars(19)
+        engine = SimpleNamespace(__version__="0.1.0-beta.15", scan=lambda text: [
+            SimpleNamespace(detector="another-provider", action="redact", confidence="high",
+                            start=0, end=len(label))
+        ] if text.startswith(label) else [])
+        with tempfile.TemporaryDirectory() as root, patch.dict("sys.modules", {"redact_secret": engine}):
+            _write(root, "sample.txt", f"{label} = {KEYS['github_pat']}\n")
+            output = _cli("local", root, "--provider-formats", "--json")
+            self.assertNoFragment([label], output)
+            self.assertCountEqual([f["detector_id"] for f in json.loads(output)["findings"]],
+                                  ["leak.github_pat", "leak.provider_format"])
+
+    def test_bad_checker_results_mark_coverage_without_echoing_input(self):
+        def fail(text):
+            raise RuntimeError(text)
+
+        def invalid_span(text):
+            return [SimpleNamespace(start=0, end=len(text) + 1)]
+
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "sample.txt", KEYS["github_pat"])
+            for scan in (fail, invalid_span):
+                engine = SimpleNamespace(__version__="0.1.0-beta.15", scan=scan)
+                with self.subTest(scan=scan.__name__), patch.dict("sys.modules", {"redact_secret": engine}):
+                    output = _cli("local", root, "--provider-formats", "--json")
+                    self.assertNoFragment([KEYS["github_pat"]], output)
+                    report = json.loads(output)
+                    self.assertEqual(report["coverage_status"], "incomplete")
+                    self.assertEqual([f["detector_id"] for f in report["findings"]], ["leak.github_pat"])
+
+    def test_auxiliary_findings_do_not_quote_provider_keys_or_url_logins(self):
+        cls, export, url = KEYS["github_pat"], KEYS["aws_access_key"], KEYS["http_basic_auth"]
+        with tempfile.TemporaryDirectory() as root:
+            _write(root, "model.py", f"from dataclasses import dataclass\n@dataclass\nclass {cls}:\n    password: str\n")
+            _write(root, "convex/api.ts", f'import {{query}} from "./_generated/server";\nexport const {export} = query({{}})')
+            _write(root, "app.js", "//# sourceMappingURL=app.js.map")
+            _write(root, "app.js.map", json.dumps({"sources": [url], "sourcesContent": [KEYS["npm_token"]]}))
+            output = _cli("local", root, "--include", "serialization,sourcemaps", "--json")
+            self.assertNoFragment([cls, export, url.split(":")[-1].split("@")[0]], output)
+            types = {f["type"] for f in json.loads(output)["findings"]}
+            self.assertLessEqual({"convex_public_function_review", "secret_serialization", "npm_token"}, types)
 
     def test_the_fixture_reaches_every_finding_that_quotes_source(self):
         with tempfile.TemporaryDirectory() as root:

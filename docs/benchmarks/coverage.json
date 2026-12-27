@@ -1,0 +1,52 @@
+{
+  "baseline": {
+    "guard": {
+      "plain": {
+        "hits": 23,
+        "other_alerts": 0,
+        "targets": 23
+      },
+      "split": {
+        "hits": 0,
+        "other_alerts": 0,
+        "targets": 23
+      },
+      "wrapped": {
+        "hits": 1,
+        "other_alerts": 0,
+        "targets": 23
+      }
+    },
+    "inspect": {
+      "coverage": "incomplete",
+      "hits": 3,
+      "other_alerts": 0,
+      "targets": 18
+    }
+  },
+  "retained": {
+    "guard": {
+      "plain": {
+        "hits": 23,
+        "other_alerts": 0,
+        "targets": 23
+      },
+      "split": {
+        "hits": 23,
+        "other_alerts": 0,
+        "targets": 23
+      },
+      "wrapped": {
+        "hits": 23,
+        "other_alerts": 0,
+        "targets": 23
+      }
+    },
+    "inspect": {
+      "coverage": "complete",
+      "hits": 18,
+      "other_alerts": 0,
+      "targets": 18
+    }
+  }
+}

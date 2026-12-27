@@ -222,6 +222,10 @@ installation even with explicit consent. `keyleak doctor` reports available
 discovery tools. See [distribution readiness](DISTRIBUTION.md) for the
 migration note and package-manager contract.
 
+## Review embedded sources
+
+KeyLeak checks raw map text and reconstructs embedded originals from standalone `.map` files and bundle references. A raw match and its decoded source can both appear. Shared sidecars are reconstructed once per scan tree. A partially populated map keeps readable sources and marks coverage incomplete. The parser processes up to 10,000 entries per map. Files with a `.map` suffix that use another format can also cause a coverage gap.
+
 ## Watch logs and exported text
 
 For a live service you operate, read only a log you are authorized to review.
@@ -269,6 +273,8 @@ keyleak --offline inspect package.tgz --context-model --fail-on medium
 ```
 
 The rules run first. The classifier checks likely tokens, quoted phrases and short codes with authentication context. It uses character counts, entropy and nearby text. It adds medium-severity `leak.context_credential` leads. It cannot lower, remove or confirm an existing rule match. The default high threshold still applies unless you change it.
+
+For direct assignments to fields such as `password` or `client_secret`, the model can score the entire quoted value, including punctuation and trailing padding. It skips common shell variable references and environment lookups. These heuristics can miss a real literal that resembles a reference. Escaped strings, concatenations and multiline values can still produce partial matches or no alert.
 
 The wheel includes 26,562 bytes of numeric tree data. Inference uses the Python standard library and sends no text to a service. The model applies to text files and reconstructed source maps. The Chrome extension and native and DEX string scanners stay rules-only. The report records `egemma-gbt-v2` in the scan manifest and preserves the flag in the retest command.
 

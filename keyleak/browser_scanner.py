@@ -725,16 +725,17 @@ class _CdpNetworkCapture:
             self._findings.append(finding)
 
     def scan_source_maps(self, fetch: Callable[[str], Optional[str]]) -> int:
-        """Scan the original sources behind each script's source map. Return how many maps went unread."""
+        """Scan embedded sources and count maps with incomplete coverage."""
         unread = max(0, len(self.source_maps) - MAX_SOURCE_MAPS)
         for script_url, map_url in list(self.source_maps.items())[:MAX_SOURCE_MAPS]:
+            gaps = []
             try:
                 if map_url.startswith("data:"):
-                    entries, label = extract_inline_sourcemap(map_url), script_url
+                    entries, label = extract_inline_sourcemap(map_url, gaps.append), script_url
                 elif is_safe_remote_url(map_url, script_url):
                     label = urljoin(script_url, map_url)
                     text = fetch(label)
-                    entries = parse_sourcemap_payload(text) if text is not None else []
+                    entries = parse_sourcemap_payload(text, gaps.append) if text is not None else []
                 else:
                     entries = None
                 if entries is None:
@@ -744,8 +745,11 @@ class _CdpNetworkCapture:
                 _LOG.debug("Source map was not read (%s)", type(exc).__name__)
                 unread += 1
                 continue
+            if gaps:
+                unread += 1
+            safe_label = redact_url(label)
             for entry in entries:
-                self._scan_text(entry.content, f"Source map: {redact_url(label)}#{entry.source_path}", label)
+                self._scan_text(entry.content, f"Source map: {safe_label}#{redact_url(entry.source_path)}", label)
         return unread
 
     def _remember(self, request_id: str, **updates: Any) -> Dict[str, Any]:
@@ -1077,7 +1081,7 @@ def run_browser_scan(
     elif cdp_capture.unread_bodies:
         coverage_reasons.append(f"Did not scan {cdp_capture.unread_bodies} oversized or unavailable response body(ies).")
     if unread_maps:
-        coverage_reasons.append(f"Did not read {unread_maps} source map(s) that the page's scripts name.")
+        coverage_reasons.append(f"Could not fully scan {unread_maps} source map(s) that the page's scripts name.")
     if not network_settled:
         coverage_reasons.append("The page was still loading or making requests, so the scan covers only what had loaded when it stopped waiting.")
     page_loaded = response is None or response.ok

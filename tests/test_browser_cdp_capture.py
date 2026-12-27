@@ -68,6 +68,21 @@ class CdpBodyDecodingTests(unittest.TestCase):
 
 
 class CdpNetworkCaptureTests(unittest.TestCase):
+    def test_partial_source_maps_report_gaps_and_mask_original_names(self):
+        url = "https://app.example.test/app.js"
+        payload = json.dumps({"version": 3, "sources": [f"src/{SECRET}.ts", "absent.ts"],
+                              "sourcesContent": [FETCH_ONLY_SECRET, None]})
+        inline = "data:application/json;base64," + base64.b64encode(payload.encode()).decode()
+        for location in ("app.js.map", inline):
+            with self.subTest(inline=location == inline):
+                capture = _CdpNetworkCapture(FakeCdpSession(), url, b"0" * 32)
+                capture.source_maps[url] = location
+                self.assertEqual(capture.scan_source_maps(lambda _: payload), 1)
+                self.assertTrue(any("#src/" in f.source for f in capture.findings))
+                report = json.dumps([f.to_dict() for f in capture.findings])
+                self.assertNotIn(SECRET, report)
+                self.assertNotIn(FETCH_ONLY_SECRET, report)
+
     def test_response_body_findings_are_redacted_and_keep_request_metadata(self):
         cdp = FakeCdpSession(bodies={
             "1": {"body": json.dumps({"api_key": SECRET}), "base64Encoded": False},

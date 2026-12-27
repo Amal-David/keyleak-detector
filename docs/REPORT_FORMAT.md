@@ -29,6 +29,8 @@ Examples from a single stream
 
 Records over 64 KiB excluding the line ending are skipped. Subsequent records keep their line numbers. Invalid UTF-8 is scanned with replacement characters and produces an `invalid_utf8` gap. Other reasons are `empty_input`, `format_check_failed` and `finding_limit` (more than 100 findings in one line). No record text, file name, evidence snippet, secret or fingerprint is included in these events.
 
+For lines with ANSI color or style codes, the guard checks both the original text and a copy without those codes. Identical findings count once. Distinct matches on the same visible field can yield multiple alerts. Both passes share the 100-finding limit. The guard does not emulate terminal editing or cursor movement.
+
 The default threshold is high. To make model leads affect the exit code, pass `--fail-on medium`. At EOF the process exits 2 for any gap or threshold hit and 0 otherwise. An I/O or setup failure exits 1. If the pipeline stops without a summary, treat it as incomplete.
 
 ## Native JSON version 1

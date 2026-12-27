@@ -130,6 +130,7 @@ export function analyzeContent(content, source = '', meta = {}) {
   const seen = new Set(); // deduplicate by value
   const matches = [];
   const secrets = [];
+  let omitContext = false;
 
   scan: for (const [name, entry] of Object.entries(COMPILED_PATTERNS)) {
     if (providerTokensOnly && !entry.provider_token) continue;
@@ -144,8 +145,12 @@ export function analyzeContent(content, source = '', meta = {}) {
 
       // Checked before dedupe: an occurrence rejected for where it sits must not
       // hide a later one of the same key.
-      if (isSigningParameter(content, match.index)) continue;
+      if (isSigningParameter(content, match.index)) {
+        omitContext = true;
+        continue;
+      }
       if (name === 'firebase_client_config' && !inFirebaseConfig(content, match.index, match.index + match[0].length)) continue;
+      if (isPlaceholderUrl(match[0])) continue;
 
       // Skip duplicates within this content block
       const dedupeKey = `${name}:${value}`;
@@ -153,7 +158,6 @@ export function analyzeContent(content, source = '', meta = {}) {
       seen.add(dedupeKey);
 
       // Skip false positives
-      if (isPlaceholderUrl(match[0])) continue;
       // Google's browser APIs take the public key in the URL; only Gemini bills on it.
       if (providerHost && value.startsWith('AIza') && hostOf(resourceUrl) !== 'generativelanguage.googleapis.com') continue;
       // A bare user:password looks like a CSS declaration, so judge the whole URL.
@@ -221,18 +225,21 @@ export function analyzeContent(content, source = '', meta = {}) {
       matches.push({ finding, start: match.index, end: match.index + match[0].length });
 
       // Cap at 50 findings per content block to prevent flooding
-      if (matches.length >= 50) break scan;
+      if (matches.length >= 50) {
+        omitContext = true;
+        break scan;
+      }
     }
   }
 
-  // Only now is every secret known, so a finding never shows its neighbour's.
+  // A skipped signing parameter or unreached match may still be in a neighbour's snippet.
   const hide = text => secrets.reduce((out, secret) => out.split(secret.value).join(secret.redacted), String(text || ''));
-  const spans = secretSpans(content, secrets);
+  const spans = omitContext ? [] : secretSpans(content, secrets);
   return matches.map(({ finding, start, end }) => normalizeFinding({
     ...finding,
     source: hide(source),
     url: hide(meta.url),
-    context: contextAround(content, start, end, spans),
+    context: omitContext ? finding.redacted_value : contextAround(content, start, end, spans),
   }));
 }
 

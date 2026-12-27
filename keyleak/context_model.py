@@ -3,6 +3,7 @@
 import json
 import re
 from functools import cache
+from heapq import merge
 from importlib.resources import files
 
 from .detectors import CONTEXT_CREDENTIAL, shannon_entropy
@@ -18,6 +19,14 @@ _CUE = re.compile(
 _ASCII_CUE = re.compile(_CUE.pattern, re.ASCII)
 _OPAQUE = re.compile(r"[0-9][a-zA-Z]|[!#$%~*+]")
 _ENV_REFERENCE = re.compile(r"(?:process|import\.meta)\.env\.[A-Za-z_]\w*")
+_ENV_VARIABLE = re.compile(r"(?:\$[A-Z][A-Z0-9]*_[A-Z0-9_]+|%[A-Z][A-Z0-9]*_[A-Z0-9_]+%)")
+_ENV_LOOKUP = re.compile(r"""(?:\b(?:getenv|env)\s*\(|\b(?:env|environ|ENV)\s*\[)\s*["']$""")
+_QUOTED_START = re.compile(r"""[:=][ \t]{0,8}["'\x60]""")
+_LITERAL_FIELD = re.compile(
+    r"""(?:password|passwd|passphrase|pwd|token|secret|psk|(?:api|access|private|signing)[_-]?key)["'\x60]?\s*$""",
+    re.I,
+)
+_QUOTED_VALUE = re.compile(r"""[^\s"'\\$\x60{}<>]{6,160}(?=["'\x60])""")
 _CODE = re.compile(
     r"(?<![a-z])(?:pin|otp|totp|passcode|password|2fa|mfa)(?![a-z])|"
     r"(?:one[ -]?time|two[ -]?factor|verification|backup|recovery|login|access|unlock|security)"
@@ -101,13 +110,35 @@ def margin(vector, trees):
     return result
 
 
+def _quoted_assignments(text):
+    """Keep punctuation and padding inside a directly assigned literal."""
+    ordinary = CONTEXT_CREDENTIAL.compile()
+    for opening in _QUOTED_START.finditer(text):
+        start = opening.end()
+        # Bare "key" and "code" also name cache entries and build metadata.
+        if not _LITERAL_FIELD.search(text, max(0, start - 36), opening.start()):
+            continue
+        value = _QUOTED_VALUE.match(text, start)
+        if not value or text[value.end()] != text[start - 1] or value[0].lower().startswith(("http:", "https:", "data:")):
+            continue
+        # Preserve the normal candidate gate, including the authentication
+        # cue required for short numbers, when it already owns this span.
+        token = ordinary.match(text, start)
+        if not token or token.end() < value.end():
+            yield value
+
+
 def model_matches(text, folded, rule_spans, *, provider_formats=False):
     """Score after rules so even public-by-design provider hits take precedence."""
     trees = weights()
     rule_spans.sort(reverse=True)
     decisions = {}
-    for match in candidates(text, folded):
+    emitted_end = 0
+    ordered = merge(_quoted_assignments(text), candidates(text, folded), key=lambda m: m.start())
+    for match in ordered:
         start, end = match.span()
+        if start < emitted_end:
+            continue
         if provider_formats:
             # A failed format check is weak evidence for a generic token. Limit
             # the classifier to passwords, phrases and short authentication codes.
@@ -125,4 +156,10 @@ def model_matches(text, folded, rule_spans, *, provider_formats=False):
                 decisions.clear()
             decisions[vector] = margin(vector, trees) >= (0.5 if provider_formats else MIN_MARGIN)
         if decisions[vector]:
+            left = text[max(0, start - 48):start]
+            if _ENV_VARIABLE.fullmatch(text, start, end):
+                continue
+            if _ENV_LOOKUP.search(left) and text[end:end + 1] == left[-1] and match[0].isidentifier():
+                continue
+            emitted_end = end
             yield match

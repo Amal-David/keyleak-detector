@@ -30,6 +30,7 @@ from urllib.parse import unquote, urljoin, urlparse
 
 
 MAX_SOURCEMAP_BYTES = 8 * 1024 * 1024  # 8 MiB
+MAX_EMBEDDED_SOURCES = 10_000
 SOURCE_MAPPING_RE = re.compile(
     r"(?://[#@]|/\*[#@])\s*sourceMappingURL=([^\s'\"<>*]+)\s*(?:\*/?\s*|/\s*)?$",
     re.MULTILINE,
@@ -57,7 +58,9 @@ def find_sourcemap_url(bundle_text: str) -> Optional[str]:
     return matches[-1].group(1).strip()
 
 
-def parse_sourcemap_payload(text: str) -> List[SourceMapEntry]:
+def parse_sourcemap_payload(
+    text: str, on_incomplete: Optional[Callable[[str], None]] = None,
+) -> List[SourceMapEntry]:
     """Parse a v3 source map JSON and yield ``SourceMapEntry`` per source.
 
     Drops sources without ``sourcesContent`` (those would require a second
@@ -66,28 +69,39 @@ def parse_sourcemap_payload(text: str) -> List[SourceMapEntry]:
 
     try:
         data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise SourceMapError(f"invalid JSON: {exc}") from exc
+    except (ValueError, RecursionError) as exc:
+        raise SourceMapError("invalid source map JSON") from exc
 
     if not isinstance(data, dict):
         raise SourceMapError("source map root must be an object")
-    if data.get("version") not in (3, "3"):
-        # Be permissive — Vite/webpack/esbuild all emit v3 but some emit no version.
-        if data.get("version") is not None:
-            raise SourceMapError(f"unsupported source map version: {data.get('version')!r}")
+    if data.get("version") not in (3, "3", None):
+        raise SourceMapError("unsupported source map version")
 
-    sources = data.get("sources") or []
-    contents = data.get("sourcesContent") or []
+    sources = data.get("sources")
+    contents = data.get("sourcesContent")
+    if not isinstance(contents, list) or not contents:
+        raise SourceMapError("source map has no embedded sources")
+    if not isinstance(sources, list):
+        sources = []
+    incomplete = "sections" in data or len(sources) != len(contents)
     entries: List[SourceMapEntry] = []
-    for index, source in enumerate(sources):
-        if not isinstance(source, str):
-            continue
-        if index >= len(contents):
-            continue
-        content = contents[index]
+    for index, content in enumerate(contents):
+        # Millions of tiny entries can fit under the JSON byte limit.
+        if index >= MAX_EMBEDDED_SOURCES:
+            if on_incomplete is not None:
+                on_incomplete("source map exceeds the embedded source limit")
+            break
         if not isinstance(content, str):
+            incomplete = True
             continue
-        entries.append(SourceMapEntry(source_path=source, content=content))
+        source = sources[index] if index < len(sources) else None
+        if not isinstance(source, str) or not source:
+            incomplete = True
+            source = f"source[{index}]"
+        if content:
+            entries.append(SourceMapEntry(source_path=source, content=content))
+    if incomplete and on_incomplete is not None:
+        on_incomplete("source map has missing or invalid source names or content, or unsupported sections")
     return entries
 
 
@@ -105,7 +119,7 @@ def resolve_declared_sourcemap_path(bundle_path: Path, map_url: str, root: Path)
         resolved_root = root.resolve()
         resolved = candidate.resolve(strict=False)
         resolved.relative_to(resolved_root)
-    except (OSError, ValueError):
+    except (OSError, RuntimeError, ValueError):
         return None
     return resolved
 
@@ -115,6 +129,7 @@ def load_sourcemap_from_disk(
     map_url: Optional[str] = None,
     root: Optional[Path] = None,
     on_incomplete: Optional[Callable[[str], None]] = None,
+    loaded_maps: Optional[set[Path]] = None,
 ) -> List[SourceMapEntry]:
     """Load a declared local map or locate a conventional sibling ``.map``.
 
@@ -129,17 +144,22 @@ def load_sourcemap_from_disk(
         if map_path is not None and not map_path.is_file():
             map_path = None
     if map_path is None:
-        map_path = bundle_path.with_suffix(bundle_path.suffix + ".map")
-    if not map_path.is_file():
-        # Some bundlers emit "app.js.map" alongside "app.js" — that's the
-        # default; some emit "app.map" — check that too.
-        alt = bundle_path.with_suffix(".map")
-        if not alt.is_file():
-            if map_url and on_incomplete is not None:
+        blocked = False
+        for sibling in (bundle_path.with_suffix(bundle_path.suffix + ".map"), bundle_path.with_suffix(".map")):
+            if sibling.is_symlink():
+                blocked = True
+            elif sibling.is_file():
+                map_path = sibling
+                break
+        if map_path is None:
+            if (map_url or blocked) and on_incomplete is not None:
                 on_incomplete("declared source map is missing or no usable sibling map exists")
             return []
-        map_path = alt
 
+    if loaded_maps is not None:
+        if map_path in loaded_maps:
+            return []
+        loaded_maps.add(map_path)
     try:
         size = map_path.stat().st_size
     except OSError as exc:
@@ -151,7 +171,7 @@ def load_sourcemap_from_disk(
         text = map_path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         raise SourceMapError(f"could not read {map_path}: {exc}") from exc
-    return parse_sourcemap_payload(text)
+    return parse_sourcemap_payload(text, on_incomplete)
 
 
 def is_safe_remote_url(map_url: str, bundle_url: str) -> bool:
@@ -178,7 +198,9 @@ def is_safe_remote_url(map_url: str, bundle_url: str) -> bool:
     return True
 
 
-def extract_inline_sourcemap(map_url: str) -> Optional[List[SourceMapEntry]]:
+def extract_inline_sourcemap(
+    map_url: str, on_incomplete: Optional[Callable[[str], None]] = None,
+) -> Optional[List[SourceMapEntry]]:
     """Decode an inline ``data:application/json;base64,...`` source map.
 
     Returns None if the URL is not an inline data URL.
@@ -198,7 +220,7 @@ def extract_inline_sourcemap(map_url: str) -> Optional[List[SourceMapEntry]]:
             return None
     else:
         payload = body
-    return parse_sourcemap_payload(payload)
+    return parse_sourcemap_payload(payload, on_incomplete)
 
 
 def reconstruct_originals(
@@ -206,6 +228,7 @@ def reconstruct_originals(
     bundle_path: Optional[Path] = None,
     root: Optional[Path] = None,
     on_incomplete: Optional[Callable[[str], None]] = None,
+    loaded_maps: Optional[set[Path]] = None,
 ) -> List[SourceMapEntry]:
     """Best-effort: return original sources reconstructed from ``bundle_text``.
 
@@ -215,10 +238,19 @@ def reconstruct_originals(
     web-scan path (Wave 2.1c) wires in network fetching with the sandbox above.
     """
 
+    if bundle_path is not None and bundle_path.suffix.lower() == ".map":
+        if loaded_maps is not None and bundle_path in loaded_maps:
+            return []
+        try:
+            return parse_sourcemap_payload(bundle_text, on_incomplete)
+        except SourceMapError:
+            if on_incomplete is not None:
+                on_incomplete("source map is invalid or missing embedded sources")
+            return []
     url = find_sourcemap_url(bundle_text)
     if url:
         try:
-            inline = extract_inline_sourcemap(url)
+            inline = extract_inline_sourcemap(url, on_incomplete)
         except SourceMapError:
             if on_incomplete is not None:
                 on_incomplete("declared inline source map is invalid")
@@ -233,10 +265,10 @@ def reconstruct_originals(
         try:
             return load_sourcemap_from_disk(
                 bundle_path, map_url=url if url and not url.startswith("data:") else None,
-                root=root, on_incomplete=on_incomplete,
+                root=root, on_incomplete=on_incomplete, loaded_maps=loaded_maps,
             )
         except SourceMapError:
-            if url and on_incomplete is not None:
-                on_incomplete("declared source map could not be read")
+            if on_incomplete is not None:
+                on_incomplete("source map could not be read or has no embedded sources")
             return []
     return []

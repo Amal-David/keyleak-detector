@@ -1,0 +1,44 @@
+{
+  "python": "3.12.9",
+  "platform": "Darwin",
+  "architecture": "arm64",
+  "records_per_run": 1001,
+  "rules": {
+    "expected_alerts_verified": 2,
+    "first_alert_ms": [
+      168.58,
+      120.14,
+      148.12,
+      122.84,
+      121.59
+    ],
+    "median_first_alert_ms": 122.84,
+    "lines_per_second": [
+      17352.0,
+      10011.6,
+      17065.2,
+      17421.0,
+      14723.7
+    ],
+    "median_lines_per_second": 17065.2
+  },
+  "model": {
+    "expected_alerts_verified": 3,
+    "first_alert_ms": [
+      138.06,
+      170.18,
+      132.63,
+      149.48,
+      132.18
+    ],
+    "median_first_alert_ms": 138.06,
+    "lines_per_second": [
+      12919.4,
+      12289.5,
+      12691.8,
+      13338.9,
+      14299.0
+    ],
+    "median_lines_per_second": 12919.4
+  }
+}

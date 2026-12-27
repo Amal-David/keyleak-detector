@@ -7,6 +7,7 @@ import os
 import re
 import stat
 from dataclasses import replace
+from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, List, Optional, Sequence, Tuple
 
@@ -137,6 +138,7 @@ def scan_path(
             _record_coverage(coverage_state, "failed", "scan root is missing or not a regular file or directory")
 
     scan_root = target.parent if target_is_file else target
+    loaded_maps: set[Path] = set()
     code_files: List[Path] = []
     serialization_files = 0
     binary_budget = _binary_budget if _binary_budget is not None else {"files": 0, "bytes": 0, "work_bytes": 0, "findings": 0}
@@ -147,8 +149,9 @@ def scan_path(
         inventory=inventory,
         expanded_archives=_expanded_archives,
         packaged=_packaged,
+        extracted_release=_packaged and binary_source_prefix is not None,
     ):
-        if file_path == catalog_path:
+        if file_path == catalog_path and not _packaged:
             continue
         coverage_state["attempted"] += 1
         relative = file_path.name if target_is_file else file_path.relative_to(target).as_posix()
@@ -194,6 +197,7 @@ def scan_path(
             scan_file(
                 file_path, detectors,
                 run_salt=run_salt, coverage=coverage_state, scan_root=scan_root,
+                loaded_maps=loaded_maps,
                 source=source, artifact_metadata=artifact, serialization=serialization,
             )
         )
@@ -257,7 +261,18 @@ def scan_path(
         options["provider_formats"] = "redact-secret==0.1.0b15"
         if context_model:
             options["context_model_scope"] = "passwords, passphrases and short authentication codes"
-    report = build_report(str(target), findings, scan_mode="local", profile=profile, packs=active_packs,
+    # Compute ids and keyed fingerprints against the original location first.
+    # Distinct files may have the same display path after redaction.
+    safe_source = lru_cache(maxsize=128)(redact_url)
+    for artifact in artifacts:
+        artifact["source"] = safe_source(artifact["source"])
+    for finding in findings:
+        finding.source = safe_source(finding.source)
+        finding.evidence.source = safe_source(finding.evidence.source)
+        if finding.type in {"secret_serialization", "convex_public_function_review"}:
+            finding.evidence.snippet = safe_source(finding.evidence.snippet)
+            finding.evidence.redacted_value = safe_source(finding.evidence.redacted_value)
+    report = build_report(safe_source(str(target)), findings, scan_mode="local", profile=profile, packs=active_packs,
                           scan_options=options, database_audits=database_audits)
     scopes = ["local files"]
     if provider_formats:
@@ -288,8 +303,8 @@ def scan_path(
 
 def _split_token_finding(match) -> Finding:
     snippet = (
-        f"{match.fragment_a.file}:{match.fragment_a.line} + "
-        f"{match.fragment_b.file}:{match.fragment_b.line} = "
+        f"{redact_url(match.fragment_a.file)}:{match.fragment_a.line} + "
+        f"{redact_url(match.fragment_b.file)}:{match.fragment_b.line} = "
         f"{match.prefix}..."
     )
     return Finding(
@@ -325,6 +340,7 @@ def scan_file(
     run_salt: Optional[bytes] = None,
     coverage: Optional[dict] = None,
     scan_root: Optional[Path] = None,
+    loaded_maps: Optional[set[Path]] = None,
     source: Optional[str] = None,
     artifact_metadata: Optional[dict] = None,
     serialization: bool = False,
@@ -369,18 +385,21 @@ def scan_file(
                 _record_coverage(coverage, "skipped", "Python serialization review stopped at a syntax or analysis limit")
             return findings
     # Missing source maps are coverage gaps even when the carrier is readable.
-    if file_path.suffix.lower() in {".js", ".mjs", ".cjs", ".html", ".htm"}:
+    if file_path.suffix.lower() in {".js", ".mjs", ".cjs", ".html", ".htm", ".map"}:
         def record_map_gap(reason: str) -> None:
+            if artifact_metadata is not None:
+                artifact_metadata["status"] = "partial"
             if coverage is not None:
                 coverage["attempted"] += 1
                 _record_coverage(coverage, "skipped", reason)
 
         originals = reconstruct_originals(
             content, bundle_path=file_path, root=scan_root,
-            on_incomplete=record_map_gap if coverage is not None else None,
+            on_incomplete=record_map_gap, loaded_maps=loaded_maps,
         )
         for entry in originals:
-            source_id = f"{source}#{entry.source_path}"
+            original = redact_secrets(entry.source_path, {"leak.http_basic_auth", "leak.database_url"})
+            source_id = f"{source}#{original}"
             findings.extend(scan_text(entry.content, source_id, detectors_list, run_salt=run_salt, coverage=coverage))
     # Wave 2.2 — capability-triad worm-shape scan on install scripts and
     # node_modules sources. Independent of the regex pack; pure behavioral.
@@ -402,7 +421,7 @@ def scan_file(
 
 def _worm_shape_finding(match, *, run_salt: Optional[bytes] = None) -> Finding:
     summary = (
-        f"capability triad in {match.source}: "
+        f"capability triad in {redact_url(match.source)}: "
         f"env_read line {match.env_read_line}, "
         f"net_egress line {match.net_egress_line}, "
         f"persistence_write line {match.persistence_write_line}"
@@ -489,19 +508,25 @@ def scan_text(
     provider_formats = False
     safe_request_url = redact_url(request_url) if request_url else ""
     # Unicode case-insensitive regexes can match characters that lower() cannot reproduce.
-    folded = content.lower() if len(content) >= 2048 and content.isascii() else None
+    folded = content.lower() if content.isascii() else None
     for detector in detectors:
         if max_findings is not None and len(findings) >= max_findings:
             break
         if folded is not None and (literals := REQUIRED_LITERALS.get(id(detector))):
-            if not any(literal in folded for literal in literals):
+            for literal in literals:
+                if literal in folded:
+                    break
+            else:
                 continue
         if detector is PROVIDER_FORMAT:
             provider_formats = True
             engine = require_provider_formats()
             try:
                 matches = engine.scan(content)
-            except engine.SecretScanError:
+                if any(not 0 <= hit.start < hit.end <= len(content) for hit in matches):
+                    raise ValueError("Invalid provider format span")
+            except Exception:
+                # A checker exception can quote input. Preserve built-in results and report a gap.
                 if coverage is None:
                     raise ValueError("Provider format scan failed") from None
                 coverage["attempted"] += 1
@@ -597,7 +622,8 @@ def scan_text(
             seen.add(key)
             if track_spans and detector is not CONTEXT_CREDENTIAL:
                 rule_spans.append((token_start, token_end))
-            if detector is CONTEXT_CREDENTIAL or detector is PROVIDER_FORMAT:
+            # A later auxiliary check can flag the assignment name itself.
+            if track_spans or detector is CONTEXT_CREDENTIAL or detector is PROVIDER_FORMAT:
                 redacted_snippet = redacted_value
             elif byte_offset_base is None:
                 name = _assigned_name(content, token_start)
@@ -654,6 +680,7 @@ def _iter_candidate_files(
     inventory: dict,
     expanded_archives: Sequence[Path] = (),
     packaged: bool = False,
+    extracted_release: bool = False,
 ):
     """Yield policy-selected files, distinguishing unsupported inputs from explicit exclusions."""
     if target_is_file:
@@ -676,6 +703,7 @@ def _iter_candidate_files(
     }
     capped = set()
     traversed_dirs = {"node_modules": 0, "dist": 0}
+    deferred_maps = []
 
     def walk_error(_error):
         if coverage is not None:
@@ -684,9 +712,11 @@ def _iter_candidate_files(
 
     for root, dirs, files in os.walk(target, followlinks=False, onerror=walk_error):
         root_path = Path(root)
-        in_node_modules = "node_modules" in root_path.relative_to(target).parts
-        in_root_dist = root_path == target / "dist" or (target / "dist") in root_path.parents
-        active_scope = "node_modules" if in_node_modules else "dist" if in_root_dist else None
+        parts = root_path.relative_to(target).parts
+        in_node_modules = "node_modules" in parts
+        in_dist = "dist" in parts if packaged else parts[:1] == ("dist",)
+        active_scope = "node_modules" if in_node_modules else "dist" if in_dist else None
+        binary_only = (in_node_modules and not scan_node_modules) or (in_dist and not scan_dist)
         if active_scope:
             if active_scope in capped:
                 dirs[:] = []
@@ -702,15 +732,14 @@ def _iter_candidate_files(
         kept_dirs = []
         for directory in dirs:
             directory_path = root_path / directory
-            rel_parts = directory_path.relative_to(target).parts
-            is_root_dist = len(rel_parts) == 1 and directory == "dist"
+            is_root_dist = not parts and directory == "dist"
             selected_scope = (
                 (directory == "node_modules" and (scan_node_modules or scan_binaries))
                 or (packaged and directory == "dist")
                 or (is_root_dist and (scan_dist or scan_binaries))
                 or (in_node_modules and directory == "dist")
             )
-            if directory in SKIP_DIRS and not selected_scope:
+            if not extracted_release and directory in SKIP_DIRS and not selected_scope:
                 inventory["excluded_directories"] += 1
                 continue
             if directory_path.is_symlink():
@@ -726,59 +755,59 @@ def _iter_candidate_files(
             if file_path in expanded_archives:
                 inventory["containers"] += 1
                 continue
+            if not packaged and _is_generated_file(file_path) and not file_path.is_symlink():
+                inventory["excluded"] += 1
+                continue
             before_attempted = coverage["attempted"] if coverage is not None else 0
             candidate = _candidate_for_local_scan(
-                file_path, target, includes, scan_node_modules, scan_dist,
-                budgets, capped, coverage,
-                scan_binaries,
+                file_path, target, includes, active_scope, budgets, capped, coverage,
+                scan_binaries=scan_binaries, binary_only=binary_only, packaged=packaged,
             )
             if candidate is not None:
                 inventory["selected"] += 1
-                yield candidate
-            elif (scan_binaries and coverage is not None and coverage["attempted"] == before_attempted
-                  and not _is_generated_file(file_path)
-                  and not (in_node_modules and not scan_node_modules)
-                  and not (in_root_dist and not scan_dist)):
+                # Preserve budget order but let bundles claim their originals first.
+                if file_path.suffix.lower() == ".map":
+                    deferred_maps.append(candidate)
+                else:
+                    yield candidate
+            elif scan_binaries and not binary_only and coverage is not None and coverage["attempted"] == before_attempted:
                 coverage["attempted"] += 1
                 _record_coverage(coverage, "skipped", "Unsupported file in requested binary scan scope")
                 inventory["unsupported"] += 1
             else:
                 inventory["excluded"] += 1
+    yield from deferred_maps
 
 
 def _candidate_for_local_scan(
     file_path: Path,
     target: Path,
     includes: Sequence[str],
-    scan_node_modules: bool,
-    scan_dist: bool,
+    scope: Optional[str],
     budgets: dict,
     capped: set,
     coverage: Optional[dict],
-    scan_binaries: bool = False,
+    *,
+    scan_binaries: bool,
+    binary_only: bool,
+    packaged: bool,
 ) -> Optional[Tuple[Path, List[str]]]:
-    rel_parts = file_path.relative_to(target).parts
-    in_node_modules = "node_modules" in rel_parts
-    in_root_dist = (target / "dist") in file_path.parents
     suffix = file_path.suffix.lower()
     if file_path.is_symlink():
         if coverage is not None:
             coverage["attempted"] += 1
             _record_coverage(coverage, "skipped", "file symlink was not scanned")
         return None
+    if packaged and not file_path.is_file():
+        if coverage is not None:
+            coverage["attempted"] += 1
+            _record_coverage(coverage, "skipped", "package member is not a readable regular file")
+        return None
     binary_candidate = scan_binaries and _binary_candidate(file_path)
-    if in_node_modules and not (
-        (scan_node_modules and suffix in {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"})
-        or binary_candidate
-    ):
-        return None
-    if in_root_dist and not (
-        (scan_dist and suffix in {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".map"})
-        or binary_candidate
-    ):
-        return None
-    if _is_generated_file(file_path):
-        return None
+    script = suffix in {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx"}
+    if scope and not packaged and not binary_candidate:
+        if binary_only or not (script or (scope == "dist" and suffix == ".map")):
+            return None
     try:
         resolved_file = file_path.resolve(strict=True)
         resolved_file.relative_to(target)
@@ -787,7 +816,6 @@ def _candidate_for_local_scan(
             coverage["attempted"] += 1
             _record_coverage(coverage, "skipped", "file symlink escaped scan root or could not be resolved")
         return None
-    scope = "node_modules" if in_node_modules else "dist" if in_root_dist else None
     if scope:
         if scope in capped:
             return None
@@ -804,8 +832,11 @@ def _candidate_for_local_scan(
             return None
         budget["files"] += 1
         budget["bytes"] += size
-    categories = [] if in_node_modules else _categories_for_file(file_path, includes, target)
-    if categories or in_node_modules:
+    # Dependencies historically run every active detector on scripts and binaries.
+    if scope == "node_modules" and (script or binary_candidate):
+        return file_path, []
+    categories = _categories_for_file(file_path, includes, target)
+    if categories:
         return file_path, categories
     if binary_candidate:
         return file_path, []
