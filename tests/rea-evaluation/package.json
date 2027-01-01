@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Pinned local REA/Ghidra evaluation dependencies for synthetic KeyLeak fixtures",
+  "scripts": {
+    "test": "node --test dependency-smoke.test.mjs"
+  },
   "dependencies": {
     "rea-agents": "3.1.0"
   },
@@ -10,14 +13,14 @@
     "@modelcontextprotocol/client": "2.3.0",
     "@modelcontextprotocol/server": "2.3.0",
     "cross-spawn": "7.1.1",
-    "glob": "14.0.6",
+    "glob": "15.0.14",
     "isomorphic-git": "1.38.8",
-    "minimatch": "11.0.10",
+    "minimatch": "11.0.26",
     "plist": "5.0.1",
     "readable-stream": "4.7.0",
     "semver": "7.8.6",
     "smol-toml": "1.9.0",
-    "ws": "8.23.0",
+    "ws": "8.23.4",
     "zod": "4.6.7"
   }
 }
